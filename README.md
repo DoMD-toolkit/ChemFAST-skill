@@ -1,4 +1,4 @@
-# ChemFAST Skills · v1.0.1
+# ChemFAST Skills · v1.0.0
 
 Build polymer models from a list of molecular structures, run molecular dynamics on one or more Linux GPU hosts, and analyze the resulting trajectories. Each skill installs independently. Both simulation workflows read trajectories with MDAnalysis and can share a Python environment.
 
@@ -20,9 +20,9 @@ The standard output includes density, radius of gyration, fractional free volume
 
 Download any of the standalone packages or copy the corresponding directory under `skills/`.
 
-- [ChemFAST environment setup](chemfast-setup-v1.0.1.zip)
-- [ChemFAST polymer MD](chemfast-polymer-md-v1.0.1.zip)
-- [ChemFAST polyimide PreSQ](chemfast-pi-presq-v1.0.1.zip)
+- [ChemFAST environment setup](chemfast-setup-v1.0.0.zip)
+- [ChemFAST polymer MD](chemfast-polymer-md-v1.0.0.zip)
+- [ChemFAST polyimide PreSQ](chemfast-pi-presq-v1.0.0.zip)
 
 For a project installation, extract the selected folder into `.agents/skills/` under the project root. Check that `SKILL.md` sits directly inside the named folder. For example, the polymer skill should have this layout.
 

@@ -2,7 +2,7 @@
 name: chemfast-pi-presq
 description: Build polyimides from diamine and dianhydride SMILES with condensation SMARTS in ChemFAST, or run PreSQ on prepared all-atom models. Use for single systems or batches, all-atom S(q) peak selection, relaxation times and VFT estimation of the glass transition temperature Tg and divergence temperature T₀.
 metadata:
-  version: "1.0.1"
+  version: "1.0.0"
 ---
 
 # ChemFAST polyimide modeling and PreSQ
