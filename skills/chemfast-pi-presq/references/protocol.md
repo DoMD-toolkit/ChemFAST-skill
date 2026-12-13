@@ -1,28 +1,30 @@
-# PI 反应、采样与结果判定
+# Polyimide reactions, sampling and interpretation
 
-## 反应输入
+## Reaction mapping
 
-以 [ODPA 与 ODA 示例](../assets/pi_examples.csv)为例，反应式使用原子映射保留两个羰基，将二胺的氮连接至两个羰基碳。第二个产物携带被移除的桥氧。此处为建立连接关系的规则，副产物不进入保留的聚合物。每种单体在示例中投料 128 个。
+In the [ODPA and ODA example](../assets/pi_examples.csv), atom mapping preserves both carbonyls and connects the diamine nitrogen to both carbonyl carbons. The second product carries the displaced bridging oxygen. This rule defines connectivity. The polymer model retains only the first product. The example uses 128 molecules of each monomer.
 
 ```text
 [O:1]=[C:2][O:3][C:4]=[O:5].[NH2:6]>>[O:1]=[C:2][N:6][C:4]=[O:5].[O:3]
 ```
 
-[配置生成器](../scripts/prepare_pi_jobs.py)在 RDKit 中检查每个单体的匹配数，并用第一个枚举产物验证规则。检查生成的 config.json、cg/reaction_final.xml、cg/reaction_path.txt 和 aa/system.top，核对反应位点、转化率、残余单体、端基、链长和环化。两个匹配位点不保证选择性，也不限定产物聚合度。新单体先核对小批试点，再决定是否扩展。
+The [configuration generator](../scripts/prepare_pi_jobs.py) uses RDKit to check match counts and verify the first enumerated product. Inspect `config.json`, `cg/reaction_final.xml`, `cg/reaction_path.txt` and `aa/system.top` for reaction sites, conversion, residual monomers, end groups, chain lengths and cyclization. Two matching sites alone cannot establish selectivity or predict the degree of polymerization. Review a small pilot before scaling up new monomers.
 
-## 入口与参数
+## Starting structures
 
-- [run_pi.sh](../scripts/run_pi.sh) 从 config.json 开始。致密化目标为 0.8 g/cm³，按 AA 拓扑顺序转换 GRO，EM 后短时 1000 K 初始化。检查 logs/ 及 pre/eq.log。预处理保留原警告预算 10，须查阅实际警告。
-- [run_presq.sh](../scripts/run_presq.sh) 从已制备 AA 开始。案例目录的 Run_Data/ 下放置 ini.gro、topol.top、全部拓扑引用文件和 [model.mdp](../assets/model.mdp)。确认原子顺序、盒子、温压耦合和输出步长。只用可信目录，恢复时 Bash 会读取该案例自己的 presq_checkpoint.env。
-- 上游版本由 [upstream-revision.txt](../assets/upstream-revision.txt) 固定。执行器提取驱动和所用模块，统一换行并应用 [补丁](../assets/presq-portable.patch)。不修改用户的上游 checkout。试探和采样分别使用自己的轨迹。不要将旧 670 K、固定 q 或旧版 T₀ 输出混入本批。
+- [run_pi.sh](../scripts/run_pi.sh) starts from `config.json`. It targets 0.8 g/cm³ during packing and writes GRO coordinates in all-atom topology order. Energy minimization precedes a short initialization at 1000 K. Inspect `logs/` and `pre/eq.log`. Review actual preprocessing warnings even when the count falls within the allowance of ten.
+- [run_presq.sh](../scripts/run_presq.sh) accepts prepared all-atom systems. Place `ini.gro`, `topol.top`, every topology include and [model.mdp](../assets/model.mdp) in `Run_Data/` under the case directory. Confirm atom order, box geometry, temperature and pressure coupling and output intervals. Resume only trusted cases because Bash reads the case's `presq_checkpoint.env`.
+- The [revision file](../assets/upstream-revision.txt) pins the upstream source. The runner extracts the required driver and modules into the case directory, normalizes line endings and applies the [integration patch](../assets/presq-portable.patch). The upstream checkout remains unchanged. Trial equilibration and sampling have separate trajectories. Keep older 670 K trials, fixed-q runs and legacy T₀ results separate.
 
-## 选峰与弛豫
+## Peak selection and relaxation
 
-1. 800 K 初次试探先平衡 1 ns、再采样 1 ns。用 [choose_q.py](../scripts/choose_q.py) 读取首次 trial_sample.xtc 的全部帧和全部原子，含氢，等权计数。正交周期盒按帧处理，0.04 nm 网格作 FFT 和 CIC 修正，q 网格为 2–25 nm⁻¹，间隔 0.5 nm⁻¹。各帧先对壳层内模式平均，再对有效帧等权平均。
-2. 不平滑。在 5 < q < 20 nm⁻¹ 取同时高于左右相邻点的峰，再选其中 S(q) 最大者。端点仅作邻点。缺壳层、无严格内峰或并列最高时保留曲线并停止，报告人工复核。peak.json 记录选峰温度、帧数和 q。更换试探温度或恢复窗口时保持此 q。不同体系的 q 可不同，横向比较须同时报告 q。
-3. 使用 PreSQ 的全原子自散射计算，固定目标 q，实际允许的波矢随盒长离散化。以 F(q,0) 归一化后线性插值至 0.1 ps 网格，首次降至 1/e 的时间记作 τ。试探若未衰减或 τ 超过 100 ps 则按上游规则提高试探温度，最多 6 次。后续窗口内仅接受有实测交点、采样覆盖至少 2τ 且 τ ≤ 10ʷ ps 的点。
+Peak selection and relaxation share an [MDAnalysis reader](../scripts/EquilibriumJudge.py). It reads native XTC units of nm for coordinates and box lengths and ps for time. When a previous case uses a different reader, the runner backs up the old script before replacing it.
 
-| 窗口 w | 目标点数 | 采样间隔 ps |
+1. **First trial.** Equilibrate for 1 ns at 800 K and sample for 1 ns. [choose_q.py](../scripts/choose_q.py) reads every frame of the first `trial_sample.xtc`. Give all atoms equal weight, including hydrogen. Process the orthorhombic periodic box frame by frame using a 0.04 nm FFT grid with cloud-in-cell correction. Sample q from 2 to 25 nm⁻¹ in steps of 0.5 nm⁻¹. Average modes within each shell per frame, then weight valid frames equally.
+2. **Peak.** Use the unsmoothed curve. Require a strict local maximum higher than both neighbors in 5 < q < 20 nm⁻¹. Choose the candidate with the greatest S(q). Endpoints serve only as neighbors. If a search shell is missing, no peak qualifies or the highest peaks tie, save the curve and stop for review. Record temperature, frame count and q in `peak.json`. Keep this q throughout subsequent trials and resumed windows. Report each system's q when comparing systems.
+3. **Relaxation time.** PreSQ computes all-atom self-scattering at the selected target q. The permitted wavevectors depend on box dimensions. Normalize by F(q,0), interpolate linearly on a 0.1 ps grid and record τ at the first value at or below 1/e. If the trial does not cross the threshold or τ exceeds 100 ps, increase the trial temperature following the upstream search rule. Allow at most six trials. In later windows, accept a point only if a crossing is observed, sampling covers at least 2τ and τ ≤ 10ʷ ps.
+
+| Window w | Accepted points | Sampling interval (ps) |
 |---|---:|---:|
 | 1.5 | 8 | 0.5 |
 | 2.5 | 8 | 5 |
@@ -30,15 +32,15 @@
 | 3.5 | 8 | 50 |
 | 4 | 4 | 50 |
 
-各窗口先线性退火 10 ns，再按温度执行预平衡和采样。文件名 nvt.mdp 沿用上游，模板仍有压力耦合，以最终 mdout.mdp 为准。窗口中未通过的点移入 Run_Data/rejected/，最多两轮替换。中间 VFT 只用于确定下一窗温度。部分窗口残留时保留现场，从完整窗口备份或新目录重试。
+Start each window with a 10 ns linear temperature ramp, then equilibrate and sample at each temperature. The upstream template named `nvt.mdp` includes pressure coupling. Check the effective settings in `mdout.mdp`. Rejected points go to `Run_Data/rejected/` with up to two rounds of replacements. Intermediate VFT fits guide the choice of temperatures for the next window. Preserve incomplete windows and restart from a complete window backup or a new case directory.
 
-## 最终估计
+## Final estimate
 
-[fit_tg.py](../scripts/fit_tg.py)读取五窗共 36 个有效 tau.txt。相同温度先取 τ 中位数，至少 5 个不同温度，τ 覆盖至少一个数量级。对自然对数等权拟合，T 用 K，τ 用 ps。
+[fit_tg.py](../scripts/fit_tg.py) reads 36 accepted `tau.txt` observations from five windows. At repeated temperatures, take the median τ before fitting. Require at least five distinct temperatures and at least a tenfold span in relaxation times. Fit the natural logarithms with equal weight using temperatures in K and times in ps.
 
 ```text
 ln(τ/ps) = a + B/(T − T₀)
 Tg = T₀ + B/[ln(10¹⁴) − a]
 ```
 
-100 s 等于 10¹⁴ ps。tg_k、tg_c 为外推 Tg，t0_k 为发散温度，log_tau_rmse 衡量采样区对数残差，t0_fit_standard_error_k 只对应 T₀。检查拟合温区、实测跨度和外推距离。协方差非有限、参数触边或没有物理解时报告失败。上游窗口中的 Tg.txt 不作为本流程最终值。
+The target relaxation time is 100 s, or 10¹⁴ ps. Report `tg_k` and `tg_c` as extrapolated glass transition temperatures and `t0_k` as the VFT divergence temperature. `log_tau_rmse` measures residuals in log space over the sampled range. `t0_fit_standard_error_k` applies only to T₀. Review the fitted temperature interval, observed relaxation span and extrapolation distance. Report failure for nonfinite covariance, a fit at a bound or an unphysical solution. Read the final result from `results/tg.json`. Intermediate upstream `Tg.txt` files are for window selection.

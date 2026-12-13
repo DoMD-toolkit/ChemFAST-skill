@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Model, screen, heat and analyze one linear polymer."""
+"""Build one linear polymer with ChemFAST and screen it at 400 K for 100 ps.
+After screening, standard and full both run 33 ns of MD with 1 ns of sampling
+at each of 600, 800, 900 and 1000 K. They differ only in trajectory analysis.
+"""
 
 import argparse
 import json
@@ -159,9 +162,13 @@ def run_system(args, record, save):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smiles", required=True)
+    parser.add_argument("--smiles", required=True, help="Repeat-unit PSMILES with two terminal * sites, e.g. '*CC*'")
     parser.add_argument("--mol-id")
-    parser.add_argument("--profile", choices=["standard", "screen", "full"], default="standard")
+    parser.add_argument("--profile", choices=["standard", "screen", "full"], default="standard",
+                        help="screen stops after the stability test. standard (default) reports density, "
+                             "Rg, FFV, RDF, S(q) and F(q,t) at q=8 nm^-1 in CSV and NPZ. "
+                             "full writes extended analysis to PKL including multi-q scattering, "
+                             "mean-square displacements, orientation correlations and coordination numbers.")
     parser.add_argument("--out-dir", type=Path, required=True, help="Fresh output directory")
     parser.add_argument("--gpu", default="0", help="Physical GPU index or NVIDIA GPU UUID")
     parser.add_argument("--threads", type=int, default=8)

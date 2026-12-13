@@ -234,19 +234,22 @@ def run_node(args):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="action", required=True)
-    validate = sub.add_parser("validate")
+    validate = sub.add_parser("validate", help="Check PSMILES and estimate atom counts without running MD")
     validate.add_argument("--tasks", type=Path, required=True)
-    split = sub.add_parser("plan")
+    split = sub.add_parser("plan", help="Assign systems to nodes without launching jobs")
     split.add_argument("--nodes", type=Path, required=True)
     split.add_argument("--tasks", type=Path, required=True)
     split.add_argument("--out", type=Path, required=True)
-    local = sub.add_parser("local")
+    local = sub.add_parser("local", help="Run the standard ChemFAST workflow on this node",
+                           description="Build each polymer, screen at 400 K for 100 ps, then run 33 ns of MD "
+                                       "and report six properties at 600, 800, 900 and 1000 K. "
+                                       "Each GPU slot processes its queue serially.")
     local.add_argument("assignment", type=Path)
     local.add_argument("--runner", type=Path, default=Path(__file__).resolve().with_name("run_system.py"))
     group = local.add_mutually_exclusive_group()
-    group.add_argument("--check", action="store_true")
-    group.add_argument("--status", action="store_true")
-    group.add_argument("--retry", action="store_true")
+    group.add_argument("--check", action="store_true", help="Check node resources without launching jobs")
+    group.add_argument("--status", action="store_true", help="Summarize existing runs without launching jobs")
+    group.add_argument("--retry", action="store_true", help="Include unsuccessful systems alongside pending ones")
     args = cli.parse_args()
     if args.action == "validate":
         validated_tasks(args.tasks, report=True)

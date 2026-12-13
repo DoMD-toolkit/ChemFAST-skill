@@ -1,34 +1,42 @@
-# 四温度分析口径
+# Four-temperature property analysis
 
-## 时间和输入
+## Timeline and trajectory checks
 
-400 K 短筛沿用原试跑设置 gen_vel=no，检查结构、步数和结束日志。短筛只做稳定性检查。正式 25 ns 阶段从致密 EM 重新生成 400 K 速度，之后按 GROMACS 检查点连续传递状态。所有阶段步长 1 fs。各阶段的有效 MDP、最终 GRO、XTC、EDR、日志和 state.cpt 留在案例目录。
+The 400 K stability screen uses `gen_vel=no`. Check the structure, step count and termination log. The 33 ns simulation starts from the dense, energy-minimized structure with new 400 K velocities. GROMACS checkpoints carry the state between stages. All stages use a 1 fs time step. Retain the effective MDP, final GRO, XTC, EDR, logs and `state.cpt` for each production stage.
 
-| 绝对时间 ns | 处理 |
+| Elapsed simulation time (ns) | Stage |
 |---|---|
-| 0–5、5–15、15–25 | 400 K 恒温、线性升至 600 K、600 K 恒温 |
-| 25–26、26–28 | 600 K 采样、升至 800 K |
-| 28–29、29–30 | 800 K 采样、升至 900 K |
-| 30–31、31–32 | 900 K 采样、升至 1000 K |
-| 32–33 | 1000 K 采样 |
+| 0–5 | Hold at 400 K |
+| 5–15 | Heat linearly to 600 K |
+| 15–25 | Hold at 600 K |
+| 25–26, 26–28 | Sample at 600 K, then heat to 800 K |
+| 28–29, 29–30 | Sample at 800 K, then heat to 900 K |
+| 30–31, 31–32 | Sample at 900 K, then heat to 1000 K |
+| 32–33 | Sample at 1000 K |
 
-[轨迹读取](../scripts/trajectory_m28.py)核对各段 mdout.mdp、单一 XTC 及每一帧的步号。1 ns 恒温段各取 100–1000 ps，0.1 ps 间隔，含端点 9001 帧。须为边长至少 4 nm 的正交盒。验证各温度 TPR 一致性及 EM 原子顺序，优先用 AA SDF 验证十聚体映射。若模型 SDF 无法匹配，日志会说明回退至拓扑和 PSMILES 映射的原因。不得对断帧数据静默补点。
+Check each stage's `mdout.mdp`, single XTC and frame step numbers. Use 100–1000 ps of each 1 ns sampling period, including both endpoints. At 0.1 ps spacing this gives 9,001 frames per temperature. Require an orthorhombic box with all edges at least 4 nm. Check the topology across all four TPR files and the atom order in the minimized structure. Prefer the all-atom SDF for mapping the ten-unit chains. If mapping falls back to the topology and PSMILES, inspect the reason in the log. Report missing frames rather than interpolating them.
 
-## 默认 standard
+## Standard analysis
 
-[standard.py](../scripts/standard.py)使用 m2.8 的结构及动力学数值内核。结构每 1 ps 取一帧，FFV 每 5 ps，动力学使用 0.1 ps 保存间隔。每个体系每个温度单独输出。
+The [standard analysis script](../scripts/standard.py) processes each system and temperature separately. It samples structure every 1 ps, free volume every 5 ps and dynamics every 0.1 ps.
 
-| 量 | 定义与数据字段 |
+| Observable | Definition and fields |
 |---|---|
-| 密度 | 全盒总质量除以逐帧体积再取均值，density_g_cm3，g/cm³ |
-| Rg | 周期边界下还原完整链，按质量计算每条链的回转半径，再对链和帧等权平均，Rg_nm，nm |
-| FFV | 全原子 Bondi 半径加 0.165 nm 探针，每帧 65536 个 Sobol 点，输出 FFV_percent，单位 %。允许 H、C、N、O、F、Si、P、S、Cl、Br、I，缺半径停止 |
-| RDF | 按中心重原子的元素与所有重原子统计，排除沿化学键距离不超过 3 的邻居，0–2 nm、间隔 0.01 nm。rdf_center_Z 为中心原子序数，rdf_edges_nm 为分箱边界，rdf 为各行曲线。不能据此还原 C–C、O–O 等元素对 |
-| S(q) | 重原子等权，网格 0.04 nm，sq_q_nm_inv 为 2–25 nm⁻¹、间隔 0.5，sq 为平均曲线。sq_frames 为各壳层有效帧数，无模式时为 0，对应 sq 缺失 |
-| Fq | 沿用 m2.8 三聚体映射的重原子自散射函数，按节点贡献原子数加权。fq_q_nm_inv 固定为 8，time_ps 为 0–500 ps、间隔 1 ps，Fq 为归一化曲线 |
+| Density | Divide total mass by the instantaneous box volume and average over frames. `density_g_cm3` is in g/cm³. |
+| Radius of gyration (Rg) | Reconstruct whole chains across periodic boundaries. Compute mass-weighted Rg per chain, then average equally over chains and frames. `Rg_nm` is in nm. |
+| Fractional free volume (FFV) | Use all-atom Bondi radii, a 0.165 nm probe and 65,536 Sobol points per frame. `FFV_percent` is in percent. Supported elements are H, C, N, O, F, Si, P, S, Cl, Br and I. Stop on missing radii. |
+| Radial distribution function (RDF) | Group heavy-atom centers by element and count all heavy-atom neighbors, excluding atoms within three covalent bonds. Use 0.01 nm bins from 0 to 2 nm. `rdf_center_Z` identifies each center element, `rdf_edges_nm` gives bin edges and `rdf` holds the curves. Specific pairs such as C–C or O–O cannot be recovered from this grouping. |
+| Static structure factor S(q) | Weight heavy atoms equally on a 0.04 nm grid. `sq_q_nm_inv` runs from 2 to 25 nm⁻¹ in 0.5 nm⁻¹ steps. `sq` gives the mean curve and `sq_frames` counts valid frames per shell. A shell without modes has zero frames and a missing S(q). |
+| Self-intermediate scattering function F(q,t) | Use the trimer mapping for heavy atoms and weight each node by its atom count. `fq_q_nm_inv` is 8. `time_ps` spans 0–500 ps in 1 ps increments. `Fq` is the normalized curve. |
 
-`analysis/standard/properties.csv` 含温度与三项标量，每温度的 `600K.npz` 等文件还包含三条曲线及坐标。用 `numpy.load(path, allow_pickle=False)` 读取。检查 complete.json 及四个温度。完成标记只确认计算完整，低密度或疑似相分离应结合构型和轨迹另行评估。
+`analysis/standard/properties.csv` reports the system ID, temperature, density, Rg and FFV. Each temperature file, such as `600K.npz`, also contains the three curves and their axes. Read with `numpy.load(path, allow_pickle=False)`. Verify `complete.json` and all four temperatures. Inspect configurations and trajectories separately for unusually low densities or possible phase separation.
 
-## 可选 full
+## Extended analysis
 
-`analyze_case.py CASE --profile full --backend cuda` 调用原 [m2.8 核心](../scripts/PyKernel_261123_m2_7/compute_dynamics.py)，包括多 q、MSD、ACF、结构、配位及相关分析。结果为 analysis/full/data.pkl，文件结构与 standard 不同。原归档批处理入口 analyze_m28.py 专用于已有 XYMD 归档格式。不要载入来源不可信的 PKL。全量模型映射、内存、显存和临时空间开销较高，先用代表体系验证。
+Use the same sampling windows to address additional questions.
+
+- **How does motion depend on length scale?** Compare self-intermediate scattering functions at q = 5, 6, 7, 8, 9, 10 and 11 nm⁻¹ and mean-square displacements of heavy atoms and repeat-unit centers of mass.
+- **How long do chain segments retain their orientation?** Examine the autocorrelation of vectors between adjacent repeat-unit centers of mass and the orientational relaxation of subchains.
+- **How do packing and conformation change?** Examine heavy-atom coordination numbers, dihedral distributions and chain dimensions.
+
+Run `python "$S/scripts/analyze_case.py" CASE --profile full --backend cuda` with the case directory containing `result.json`. Check `analysis/full/data.pkl` and `analysis/full/complete.json`. Run standard analysis separately if CSV and NPZ files are also required. Extended analysis uses more RAM, GPU memory and scratch space. Estimate these needs on a representative system before scaling up. Only load trusted pickle files.

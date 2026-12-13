@@ -1,6 +1,7 @@
 """Choose and verify a single all-atom q for one PreSQ case."""
 import json
 import sys
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ def peak(sq):
 
 
 def calculate(xtc, gro, temperature, root):
-    import mdtraj as md
+    from EquilibriumJudge import xtc_frames
 
     if float(temperature) != 800:
         raise ValueError("First trial must be at 800 K")
@@ -32,12 +33,10 @@ def calculate(xtc, gro, temperature, root):
     total = np.zeros_like(Q)
     valid = np.zeros(len(Q), dtype=int)
     frames = 0
-    for chunk in md.iterload(xtc, top=gro, chunk=8):
-        boxes = chunk.unitcell_lengths
-        if (boxes is None or not np.allclose(chunk.unitcell_angles, 90, atol=.1)
-                or not np.all(np.isfinite(boxes) & (boxes > 0)) or not np.isfinite(chunk.xyz).all()):
-            raise ValueError("Invalid all-atom coordinates or unit cell")
-        values, modes = engine.window(chunk.xyz, boxes.astype(float))
+    stream = xtc_frames(xtc, gro)
+    while chunk := list(islice(stream, 8)):
+        xyz, boxes, _ = zip(*chunk)
+        values, modes = engine.window(np.stack(xyz), np.asarray(boxes, dtype=float))
         total += values.sum(axis=0)
         valid += (modes > 0).sum(axis=0)
         frames += len(chunk)

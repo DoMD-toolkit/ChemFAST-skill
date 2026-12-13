@@ -65,8 +65,8 @@ def check(node, workflow):
                     "from chemfast.conf.misc import _density_optim; "
                     "sys.exit(0 if torch.cuda.is_available() and cuda.is_available() else 'Torch/Numba CUDA unavailable')")
     else:
-        imports += "import mdtraj"
-        for tool in ("git", "bash", "sed", "flock", "awk", "patch", "tar"):
+        imports += "from MDAnalysis.lib.formats.libmdaxdr import XTCFile"
+        for tool in ("git", "bash", "sed", "flock", "awk", "patch", "tar", "cmp", "cp"):
             if not shutil.which(tool, path=env["PATH"]):
                 raise SystemExit(f"Missing tool: {tool}")
         if chem.name != "python" or gmx.name != "gmx":

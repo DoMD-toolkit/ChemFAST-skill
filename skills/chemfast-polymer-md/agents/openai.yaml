@@ -1,4 +1,4 @@
 interface:
-  display_name: "ChemFAST · 线性聚合物 MD"
-  short_description: "从双端 PSMILES 建模、400 K 试跑到四温度性质分析"
-  default_prompt: "用 $chemfast-polymer-md 检查线性聚合物清单和计算环境，先列出计划与缺项。"
+  display_name: "ChemFAST · High-Throughput Polymer MD"
+  short_description: "Build polymers, screen stability and run four-temperature MD"
+  default_prompt: "Use $chemfast-polymer-md to check my polymer list and compute environment. Explain the simulation stages, resource assignments and expected results before launching any jobs."

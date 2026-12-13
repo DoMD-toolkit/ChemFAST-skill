@@ -29,9 +29,9 @@ The standard pipeline uses CUDA for both Torch and Numba. An analysis-only run c
 Use Python 3.11 or 3.12 with versions compatible with your installed ChemFAST and CUDA stack. Probe the same execution environment and account that will run the job.
 
 ```bash
-python -c 'import mdtraj, scipy, numpy, numba, matplotlib, tqdm'
+python -c 'import MDAnalysis, scipy, numpy, numba, matplotlib, tqdm'
 chemfast prepare_cg --help
-for tool in git tar patch sed flock awk bash; do command -v "$tool" || exit 1; done
+for tool in git tar patch sed flock awk bash cmp cp; do command -v "$tool" || exit 1; done
 ```
 
 Use the same environment for the chemfast executable and the Python called by the PreSQ driver. The separately installed PyGAMD interpreter must be able to import its molgen and CUDA runtime. The PreSQ checkout is pinned in assets/upstream-revision.txt. No other skill is required.

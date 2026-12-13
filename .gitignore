@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+/assignments/
+nodes.json
+*.env
+/runs/
+skills/*/assets/.cache/

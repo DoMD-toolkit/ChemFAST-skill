@@ -1,19 +1,56 @@
-# ChemFAST Skills · v1.0.0 · 独立配置版
+# ChemFAST Skills · v1.0.1
 
-安装 [chemfast-setup](skills/chemfast-setup/SKILL.md) 统一配置本机和 SSH 直连节点。然后按需安装 [chemfast-polymer-md](skills/chemfast-polymer-md/SKILL.md) 或 [chemfast-pi-presq](skills/chemfast-pi-presq/SKILL.md)。已有可用环境时，可单独安装一个科学 Skill，按它的环境说明手动加载执行环境。
+Build polymer models from a list of molecular structures, run molecular dynamics on one or more Linux GPU hosts, and analyze the resulting trajectories. Each skill installs independently. Both simulation workflows read trajectories with MDAnalysis and can share a Python environment.
 
-每个技能目录须直接包含 SKILL.md。解压后将所选目录放入项目的 `.agents/skills/`。同一环境的两个科学 Skill 可共用节点清单。科学 Skill 与内置配置版同名，选择一版安装即可。软件、力场库、CUDA 驱动和 SSH 连接权限需在实际执行节点具备。
+## Choose a skill
 
-## 初次对话示例
+| Skill | What you provide | What you get |
+|---|---|---|
+| [Environment setup](skills/chemfast-setup/SKILL.md) | A local workstation or existing SSH aliases and assigned resources | Dependency checks, a reusable `nodes.json` and a host-specific environment file |
+| [High-throughput polymer MD](skills/chemfast-polymer-md/SKILL.md) | A two-ended PSMILES string or a CSV with `mol_id,smiles` | Linear homopolymer models, stability checks, four-temperature trajectories and property tables |
+| [Polyimide PreSQ](skills/chemfast-pi-presq/SKILL.md) | Diamines, dianhydrides and reaction SMARTS, or a prepared all-atom model | Relaxation times, the extrapolated glass transition temperature at τ = 100 s and the VFT divergence temperature T₀ |
 
-> 用 $chemfast-setup 检查我已配置的 SSH 别名 gpu-a，找出 ChemFAST 和 PyGAMD 环境。只用 GPU 1，先核对 CPU 和磁盘预算，不提交作业。
+### What a polymer run includes
 
-> 用 $chemfast-polymer-md 读取项目的 nodes.json，校验示例并规划任务，只生成分区表。
+For a quick test, build and pack one polymer, minimize its energy and run 100 ps at 400 K. The standard workflow already includes this check. For each system that passes, it starts a 33 ns simulation from the minimized structure and samples at 600, 800, 900 and 1000 K for 1 ns each.
 
-> 用 $chemfast-pi-presq 检查给定二胺与二酸酐，生成 PI 配置。先告诉我反应位点和选峰规则。
+The standard output includes density, radius of gyration, fractional free volume, the radial distribution function, the static structure factor and the self-intermediate scattering function at q = 8 nm⁻¹. Use the saved trajectories for additional measurements such as mean-square displacement, orientational relaxation and scattering at multiple length scales.
 
-## 运行与审查
+## Installation
 
-智能体在已校验的执行节点加载自己生成的环境文件，按科学 Skill 的 SKILL.md 运行脚本。两版使用相同的模拟和分析代码。检查结果时区分建模、模拟完成、数据可用与科学适用性。节点配置和 env 文件仅留在用户工作目录。
+Download any of the standalone packages or copy the corresponding directory under `skills/`.
 
-从仓库根目录执行 `python tests/check_workflows.py` 运行离线测试，需要两个分析环境的依赖。模拟阶段使用命令替身，轨迹指标与拟合使用合成数据。尚需在目标 Linux 节点验证实际 GPU 流程。公开发布前核对上游授权。
+- [ChemFAST environment setup](chemfast-setup-v1.0.1.zip)
+- [ChemFAST polymer MD](chemfast-polymer-md-v1.0.1.zip)
+- [ChemFAST polyimide PreSQ](chemfast-pi-presq-v1.0.1.zip)
+
+For a project installation, extract the selected folder into `.agents/skills/` under the project root. Check that `SKILL.md` sits directly inside the named folder. For example, the polymer skill should have this layout.
+
+```text
+.agents/skills/chemfast-polymer-md/
+├── SKILL.md
+├── agents/
+├── assets/
+├── references/
+└── scripts/
+```
+
+The English and Chinese editions use the same skill names. Install one language per skill in a given project. If you already have a working environment, you can install a simulation skill alone and follow its manual environment guide. Otherwise, use `$chemfast-setup` first. The packages contain workflow scripts and instructions. Each execution host needs the required software, force-field data, CUDA support and any necessary SSH access.
+
+## Example requests
+
+> Use $chemfast-setup to inspect my existing SSH host gpu-a. Check the ChemFAST and PyGAMD environments, CPU allocation and disk budget. Use only GPU 1 and stop before submitting jobs.
+
+> Use $chemfast-polymer-md to validate the examples and plan assignments using nodes.json. Do not start simulations.
+
+> Use $chemfast-polymer-md to test the polyethylene example on my new node. Stop after 100 ps at 400 K and report the structure checks and screening result.
+
+> Use $chemfast-polymer-md to run all systems in polymers.csv and summarize the six standard properties at four temperatures. List any failed systems and their causes.
+
+> Use $chemfast-pi-presq to check my monomers and prepare the polyimide configurations. Explain the reactive sites and how each system's scattering peak will be selected.
+
+## Verification
+
+Run `python tests/check_workflows.py` from the repository root with the test dependencies of both workflows available in one Python environment. The offline tests use simulated command responses for MD stages and synthetic data for trajectory analysis and fitting. Validate GPU execution on the intended Linux host separately.
+
+Keep node settings and environment files in a private working directory. Distinguish a successful build, a completed simulation, usable data and physical equilibration when reporting results. Review upstream licenses before redistributing third-party resources.

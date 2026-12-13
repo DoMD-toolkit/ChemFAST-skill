@@ -1,4 +1,4 @@
-"""Six default observables, reusing the m2.8 mapping, windows and numerical kernels."""
+"""Compute six standard polymer properties for each sampled temperature."""
 import csv
 import json
 

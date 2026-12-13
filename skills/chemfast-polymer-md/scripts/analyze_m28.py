@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze verified local XYMD archives into four-temperature MolCLIP records."""
+"""Analyze four-temperature trajectories from verified local simulation archives."""
 
 import argparse
 import csv
@@ -107,7 +107,7 @@ def run_case(args, case_dir, psmiles, local=None):
                 and saved.get('signature') == signature and saved.get('bytes') == stat.st_size
                 and saved.get('mtime_ns') == stat.st_mtime_ns
                 and saved.get('temperature_K') == list(TEMPERATURES)):
-            print(f'{name}: matching complete m2.8 output already exists', flush=True)
+            print(f'{name}: verified extended analysis already exists', flush=True)
             return 'cached'
         # Resume an interrupted commit or verify a result copied with a new mtime.
         with target.open('rb') as handle:
@@ -185,7 +185,7 @@ def main():
     cli.add_argument('--archive', required=True, type=Path, help='This archive node’s mdrun_results')
     cli.add_argument('--selection', required=True, type=Path, help='CSV with mol_id and smiles')
     cli.add_argument('--model-root', type=Path, help='Optional cohort root with ChemFAST model metadata')
-    cli.add_argument('--output', required=True, type=Path, help='Separate writable Analysis_m28 directory')
+    cli.add_argument('--output', required=True, type=Path, help='Separate writable analysis directory')
     cli.add_argument('--scratch', type=Path, help='Writable temporary volume (defaults to output)')
     action = cli.add_mutually_exclusive_group(required=True)
     action.add_argument('--id', action='append')

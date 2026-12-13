@@ -12,7 +12,7 @@ flags=(-ntmpi 1 -ntomp "$threads" -gpu_id "$gpu")
 test -s "$case_dir/config.json"
 upstream=${PRESQ_HOME:?Set PRESQ_HOME to the pinned PreSQ checkout}
 test "$(git -C "$upstream" rev-parse HEAD)" = "$(cat "$skill/assets/upstream-revision.txt")"
-python -c 'import mdtraj, numpy, scipy, numba, matplotlib, tqdm, rdkit'
+python -c 'import MDAnalysis, numpy, scipy, numba, matplotlib, tqdm, rdkit'
 cd -- "$case_dir"
 exec 8> .pi.lock
 flock -n 8 || { echo "This PI case is already running" >&2; exit 2; }

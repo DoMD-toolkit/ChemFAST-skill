@@ -12,7 +12,7 @@ for input in ini.gro topol.top model.mdp; do
     test -s "$case_dir/Run_Data/$input"
 done
 test "$(git -C "$upstream" rev-parse HEAD)" = "$commit"
-python -c 'import mdtraj, numpy, scipy, numba, matplotlib, tqdm'
+python -c 'import MDAnalysis, numpy, scipy, numba, matplotlib, tqdm'
 cd -- "$case_dir"
 exec 9> .presq.lock
 flock -n 9 || { echo "This PreSQ case is already running" >&2; exit 2; }
@@ -22,7 +22,7 @@ if [[ ! -f .presq_workflow ]]; then
     test ! -e PyKernel
     git -C "$upstream" archive "$commit" Auto_Tg_v1.2.sh \
         PyKernel/CatInfo.py PyKernel/CheckComplete.py PyKernel/CompareTaute.py \
-        PyKernel/EquilibriumJudge.py PyKernel/FqJudge.py PyKernel/GetIniMdp.py \
+        PyKernel/FqJudge.py PyKernel/GetIniMdp.py \
         PyKernel/GetIniSamMdp.py PyKernel/GetLinearAnneal.py PyKernel/GetRunMdp.py \
         PyKernel/Int2Float.py PyKernel/QuickAnneal.py PyKernel/VFT_fit.py \
         PyKernel/Winconfi.py PyKernel/in_sca.py | tar -x
@@ -49,6 +49,10 @@ if [[ -e protocol.env && $(cat protocol.env) != "$protocol" ]]; then
     exit 2
 fi
 printf '%s\n' "$protocol" > protocol.env
+# Also update the local reader when resuming a v1.0.0 case. Preserve the old copy.
+if ! cmp -s "$skill/scripts/EquilibriumJudge.py" PyKernel/EquilibriumJudge.py; then
+    cp --backup=numbered "$skill/scripts/EquilibriumJudge.py" PyKernel/EquilibriumJudge.py
+fi
 bash Auto_Tg_v1.2.sh "$gpu" "$threads" 0 >>presq.log 2>&1
 grep -qx 'CURRENT_STEP=5' presq_checkpoint.env
 python "$skill/scripts/fit_tg.py" Run_Data results >>presq.log 2>&1

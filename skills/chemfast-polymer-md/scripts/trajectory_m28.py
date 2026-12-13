@@ -35,7 +35,7 @@ def sources(case, protocol_id=None):
         if (float(mdp['dt']) != DT_PS or int(mdp['init-step']) != origin
                 or int(mdp['nsteps']) != HOLD_STEPS or int(mdp['nstxout-compressed']) != SAVE_STEPS
                 or float(mdp['ref-t']) != temperature):
-            raise ValueError(f'{stage}: effective production MDP differs from the m2.8 protocol')
+            raise ValueError(f'{stage}: check the production time step, start step, duration, XTC interval and temperature against the expected {temperature} K hold')
         parts = list(directory.glob('md*.xtc'))
         if not parts or not (directory / 'run.tpr').is_file():
             raise FileNotFoundError(f'{stage}: missing XTC or TPR')

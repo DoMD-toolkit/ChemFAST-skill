@@ -9,8 +9,11 @@ from analyze_m28 import run_case
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("case", type=Path)
-    cli.add_argument("--profile", choices=["standard", "full"], default="standard")
+    cli.add_argument("case", type=Path, help="Completed ChemFAST run directory containing result.json")
+    cli.add_argument("--profile", choices=["standard", "full"], default="standard",
+                     help="standard (default) writes density, Rg, FFV, RDF, S(q) and F(q,t) at "
+                          "q=8 nm^-1 to CSV and NPZ. full writes extended results including "
+                          "multi-q scattering, MSD, orientation ACF and coordination numbers to PKL.")
     cli.add_argument("--threads", type=int, default=4)
     cli.add_argument("--backend", choices=["cpu", "cuda"], default="cpu")
     args = cli.parse_args()
