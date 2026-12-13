@@ -1,0 +1,18 @@
+{
+  "nodes": {
+    "node-a": {
+      "hostname": "node-a",
+      "presq_home": "/opt/Auto_PreSQ_Tg_calculation",
+      "chemfast_python": "/opt/chemfast/bin/python",
+      "pygamd_python": "/opt/pygamd/bin/python",
+      "gmx": "/opt/gromacs/bin/gmx",
+      "reserve_bytes": 300000000000,
+      "bytes_per_system": 25769803776,
+      "capacity": 20,
+      "slots": [
+        {"gpu": "0", "cpus": [0, 1, 2, 3, 4, 5, 6, 7]},
+        {"gpu": "1", "cpus": [8, 9, 10, 11, 12, 13, 14, 15]}
+      ]
+    }
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "ChemFAST · 聚酰亚胺 PreSQ"
+  short_description: "从二胺与二酸酐建模，按全原子结构因子选峰并估算玻璃化转变温度"
+  default_prompt: "用 $chemfast-pi-presq 检查 PI 单体、反应规则和计算环境，先生成输入配置。"

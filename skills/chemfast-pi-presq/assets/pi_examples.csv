@@ -1,0 +1,3 @@
+mol_id,diamine_smiles,dianhydride_smiles,condensation_smarts,monomers_per_type
+PI_ODPA_ODA,Nc1ccc(Oc2ccc(N)cc2)cc1,O1C(=O)c2ccc(Oc3cc4C(=O)OC(=O)c4cc3)cc2C1=O,[O:1]=[C:2][O:3][C:4]=[O:5].[NH2:6]>>[O:1]=[C:2][N:6][C:4]=[O:5].[O:3],128
+PI_ODPA_PDA,Nc1ccc(N)cc1,O1C(=O)c2ccc(Oc3cc4C(=O)OC(=O)c4cc3)cc2C1=O,[O:1]=[C:2][O:3][C:4]=[O:5].[NH2:6]>>[O:1]=[C:2][N:6][C:4]=[O:5].[O:3],128

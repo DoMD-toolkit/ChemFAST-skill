@@ -1,0 +1,43 @@
+integrator               = md
+dt                       = 0.001
+tinit                    = 0
+continuation             = yes
+gen-vel                  = no
+constraints              = none
+comm-grps                = System
+
+nstxout                  = 0
+nstvout                  = 0
+nstfout                  = 0
+nstlog                   = 1000
+nstenergy                = 500
+nstxout-compressed       = 500000
+compressed-x-precision   = 1000
+compressed-x-grps        = System
+
+pbc                      = xyz
+cutoff-scheme            = Verlet
+coulombtype              = PME
+rcoulomb                 = 1.2
+fourierspacing           = 0.12
+pme-order                = 4
+vdwtype                  = Cut-off
+rvdw                     = 1.2
+DispCorr                 = EnerPres
+
+tcoupl                   = v-rescale
+tc-grps                  = System
+tau-t                    = 0.5
+pcoupl                   = c-rescale
+pcoupltype               = isotropic
+tau-p                    = 5.0
+ref-p                    = 1.0
+compressibility          = 4.5e-5
+
+annealing                = single
+annealing-npoints        = 3
+init-step = 26000000
+nsteps = 2000000
+ref-t = 600
+annealing-time = 0 26000 28000
+annealing-temp = 600 600 800

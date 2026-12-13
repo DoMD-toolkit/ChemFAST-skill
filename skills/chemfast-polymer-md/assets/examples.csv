@@ -1,0 +1,3 @@
+mol_id,smiles,primary_family,repeat_atoms
+PE_DEMO,*CC*,ALKENE,6
+XYMD_00063,*/C=C/c1ccc(-c2ccc(SCCCC(=O)SCCc3ccc(C(=O)O*)cc3)cc2)cc1,SUL1,56

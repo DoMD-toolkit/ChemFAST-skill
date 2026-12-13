@@ -1,0 +1,786 @@
+--- a/Auto_Tg_v1.2.sh
++++ b/Auto_Tg_v1.2.sh
+@@ -1,79 +1,28 @@
+ #!/bin/bash
+-#
+-#Copyright (c) 2023, Myron
+-#
+-#unit: time (ps)  distance (nm)  tempreture (K)
+-#
+-# ______________________
+-#|                      |
+-#|      INI_TRIAL       |
+-#|______________________|
+-#          ||
+-#          || get into the "for" loop of window(1.5 2.5 3 4)
+-#          \/			     
+-# ______________________	     
+-#|                      | /___________ 
+-#|        CONFI         | \	     |
+-#|______________________|            |
+-#          |			     |
+-#          |			     |
+-#          V			     |
+-# ______________________             |
+-#|                      |            |
+-#|       PRE_QUE        |            |
+-#|______________________|	     |
+-#          |			     |
+-#          |			     |
+-#          V			     |
+-# ______________________             |
+-#|                      |            |
+-#|         SAM          |	     |
+-#|______________________|	     |
+-#          | 			     |
+-#          |			     |
+-#          V			     |
+-# ______________________	     |
+-#|                      |	     |
+-#|      CAT_INFO        |	     |
+-#|______________________|	     |
+-#          |			     |
+-#          |			     |
+-#          V			     |
+-# ______________________ 	     |
+-#|                      |	     |
+-#|        CHECK         |	     |
+-#|______________________|	     |
+-#          | 			     |
+-#          |			     |
+-#          V			     |
+-# ______________________	     |
+-#|                      |	     |
+-#|      CAT_INFO        |	     |
+-#|______________________|	     |
+-#          |                         |
+-#          |                         |
+-#          V                         |
+-# ______________________             |
+-#|                      |____________|
+-#|         VFT          |
+-#|______________________|
+-
+-
+-
+-
+-
+-
+-## ==========================================================
+-## 断点续算 (Checkpoint) 模块
+-## ==========================================================
++# Copyright (c) 2023, Myron
++# Portable adaptation of Auto_Tg_v1.2.sh. Time in ps, distance in nm, temperature in K.
++set -eo pipefail
++export LC_ALL=C
++active_pid=
++stop() {
++    if [[ -n "$active_pid" ]]; then
++        kill -TERM "$active_pid" 2>/dev/null || true
++        wait "$active_pid" || true
++    fi
++}
++trap stop EXIT
++trap 'exit 143' TERM
++trap 'exit 130' INT
++
+ CHECKPOINT_FILE="presq_checkpoint.env"
+ 
+ # 保存当前状态
+ save_checkpoint() {
+     local step_idx=$1
+-    echo "CURRENT_STEP=$step_idx" > $CHECKPOINT_FILE
++    echo "CURRENT_STEP=$step_idx" > "$CHECKPOINT_FILE.tmp"
+     # 使用 declare -p 完美保存所有全局数组和变量的状态
+-    declare -p T_next T_list_g tau_g wslist nplist dtlist nw >> $CHECKPOINT_FILE
++    declare -p T_next T_list_g tau_g wslist nplist dtlist nw | sed "s/^declare /declare -g /" >> "$CHECKPOINT_FILE.tmp"
++    mv "$CHECKPOINT_FILE.tmp" "$CHECKPOINT_FILE"
+     echo ">>> Checkpoint saved at window index $step_idx <<<"
+ }
+ 
+@@ -104,13 +53,8 @@
+     windir=$(python ../PyKernel/GetLinearAnneal.py ${Tini} ${Tend} ${n_window} ) #mkdir /window and mv output anneal.mdp to /window
+     cd $windir
+     echo "***   Knowledge can change your fate.   ***"
+-    nohup gmx grompp -f anneal.mdp -c ../ini_.gro -p ../topol.top -o anneal -maxwarn 1000 
+-    nohup gmx mdrun -deffnm anneal -v -c anneal.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout & 
+-    file="anneal.gro"
+-    until [[ -e $file ]]
+-    do
+-	sleep 5
+-    done
++    gmx grompp -f anneal.mdp -c ../ini_.gro -p ../topol.top -o anneal -maxwarn "${PRESQ_MAXWARN:-10}" 
++    gmx mdrun -deffnm anneal -v -c anneal.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset >anneal.console.log 2>&1
+     echo "***   Linear anneal at this windows has done!   ***"
+     for T in ${T_list[*]}
+     do
+@@ -125,7 +69,7 @@
+         aa=`expr $a + 1`
+         dumpt=`expr $a \* $delta`
+         #dumpt=`expr $a \* 1`
+-        nohup gmx trjconv -f ../anneal.xtc -s ../anneal.tpr -o ${T}.gro -dump $dumpt<<EOF
++        gmx trjconv -f ../anneal.xtc -s ../anneal.tpr -o ${T}.gro -dump $dumpt<<EOF
+ 0
+ EOF
+         cp ${T}.gro ../${T}
+@@ -135,206 +79,94 @@
+ }
+ 
+ 
+-##function PRE_EQU: < n_points T_list dt n_window
+-## run the pre equilibrium of every states with different tempreture, at the same time, use the stretching exponential to monitor the simulation process. 
+-## work dir : test/Run_Data/windows{}
+-PRE_EQU(){
+-    n_points=$1
+-    #T_list=$2
+-    dt=$2
+-    n_window=$3
+-    a=0
+-    for T in ${T_list[@]}
+-    do
+-        cd ${T}
+-        mv ${T}.gro ${T}_.gro
+-        nohup gmx grompp -f npt.mdp -c ${T}_.gro -o ${T}_pre -p ../../topol.top -maxwarn 1000
+-        nohup gmx mdrun -deffnm ${T}_pre -v -c ${T}_pre.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout &
+-        pid=$(ps -ef | grep "${T}_pre" | grep -v grep | awk '{print $2}' )
+-        flag=0
+-        file="${T}_pre.gro"
+-        cat > curve_para.dat<<EOF
+-0.0  0.0
+-EOF
+-        until [[ $flag  == 1 || -e $file ]]
+-        do
+-            sleep 300
+-            echo "*********************************************************************************"
+-            flag=$(python ../../../PyKernel/StrexpJudge.py ${T}_pre.xtc ${T}_.gro ${T}_pre.tpr $dt ${SYSdir} curve_para.dat)
+-            echo $flag
+-        done
+-        if [ $flag == 1 ]; then kill $pid; fi
+-        nohup gmx energy -f ${T}_pre.edr -o den<<EOF
+-22
+-EOF
+-        #SUCH A SON OF BITCH!!!!!!!!!!
+-        dumpt=$(python ../../../PyKernel/ReadLastFrame.py den.xvg)
+-        nohup gmx trjconv -f ${T}_pre.xtc -s ${T}_pre.tpr -o ${T}.gro -dump $dumpt<<EOF
+-0
+-EOF
+-        sleep 5
+-        a=`expr $a + 1`
++run_pre_equilibrium() {
++    local T=$1
++    mv "$T.gro" "${T}_start.gro"
++    gmx grompp -f npt.mdp -c "${T}_start.gro" -o pre.tpr -p ../../topol.top -maxwarn "${PRESQ_MAXWARN:-10}"
++    gmx mdrun "${md_flags[@]}" -deffnm pre -c pre.gro >pre.console.log 2>&1
++}
++
++run_sample() {
++    local T=$1 interval=$2 tau=0
++    gmx grompp -f nvt.mdp -c pre.gro -p ../../topol.top -o sample.tpr -maxwarn "${PRESQ_MAXWARN:-10}"
++    gmx mdrun "${md_flags[@]}" -deffnm sample -c sample.gro >sample.console.log 2>&1 &
++    active_pid=$!
++    while kill -0 "$active_pid" 2>/dev/null; do
++        sleep "${PRESQ_POLL_SECONDS:-60}"
++        if [[ -s sample.xtc ]] && tau=$(python ../../../PyKernel/FqJudge.py sample.xtc pre.gro sample.tpr "$interval" unused 2>>fq.log); then
++            if awk -v tau="$tau" 'END {exit !(tau > 0 && $1 >= 2*tau)}' Fq.txt; then
++                kill -TERM "$active_pid" 2>/dev/null || true
++                break
++            fi
++        fi
++    done
++    wait "$active_pid"
++    active_pid=
++    tau=$(python ../../../PyKernel/FqJudge.py sample.xtc pre.gro sample.tpr "$interval" unused 2>>fq.log)
++    if ! awk -v tau="$tau" 'END {exit !(tau > 0 && $1 >= 2*tau)}' Fq.txt; then
++        printf 'inf\n' >tau.txt
++    fi
++    test -s sample.gro
++    echo "sample $T K: tau=$(cat tau.txt) ps"
++    cp sample.gro ../../ini_.gro
++}
++
++PRE_EQU() {
++    local T
++    for T in "${T_list[@]}"; do
++        (cd "$T"; run_pre_equilibrium "$T")
++    done
++}
++
++SAM() {
++    local T
++    for T in "${T_list[@]}"; do
++        cd "$T"
++        run_sample "$T" "$2"
+         cd ..
+     done
+ }
+ 
+-##function SAM: < n_points T_list dt n_window
+-## product, monitoring the process use python, while the run time exceeds twice the relaxation time, kill the process.
+-SAM() {
+-    n_points=$1
+-    #T_list=$2
+-    dt=$2
+-    n_window=$3
+-    a=0
+-    for T in ${T_list[@]}
+-    do
+-        cd ${T}
+-        nohup gmx grompp -f nvt.mdp -c ${T}.gro -p ../../topol -o ${T} -maxwarn 1000
+-        nohup gmx mdrun -deffnm ${T} -v -c ${T}.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout &
+-        pid=$(ps -ef | grep "gmx mdrun -deffnm ${T} -v -c ${T}.gro" | grep -v grep | awk '{print $2}' )
+-        echo $pid
+-        flag=0
+-        run_time=0
+-        until [[ $flag != 0 ]]
+-        do
+-            sleep 300
+-            run_time=`expr $run_time + 300`
+-            echo "****************************************************************************"
+-            flag=$(python ../../../PyKernel/FqJudge.py ${T}.xtc ${T}.gro ${T}.tpr $dt ${SYSdir})
+-            echo $flag
+-            echo "****************************************************************************"
+-        done
+-        echo 
+-        sleep $run_time
+-        kill $pid
+-        python ../../../PyKernel/FqJudge.py ${T}.xtc ${T}.gro ${T}.tpr $dt ${SYSdir}
+-        nohup gmx energy -f ${T}_pre.edr -o den<<EOF
+-22
+-EOF
+-        dumpt=$(python ../../../PyKernel/ReadLastFrame.py den.xvg)
+-        nohup gmx trjconv -f ${T}.xtc -s ${T}.tpr -o ${T}.gro -dump $dumpt<<EOF
+-0
+-EOF
+-        cp ${T}.gro ..
+-        #w_next=`expr ${n_window} + 1`
+-        mv ../${T}.gro ../../ini_.gro 
++PRE_SAM_CHECKED() {
++    local T d candidate
++    mkdir -p ../rejected
++    for d in */tau.txt; do
++        candidate=${d%/tau.txt}
++        if [[ " ${T_eq[*]} " != *" $candidate "* ]]; then
++            mv "$candidate" "$(mktemp -d ../rejected/attempt.XXXXXX)"
++        fi
++    done
++    gmx trjconv -f anneal.xtc -s anneal.tpr -dump 0 -o anneal_ini.gro <<< 0
++    for T in "${T_addi[@]}"; do
++        test ! -d "$T" || { echo "Duplicate replacement temperature: $T" >&2; return 1; }
++        python ../../PyKernel/GetRunMdp.py "$T" "$n_window"
++        cd "$T"
++        python ../../../PyKernel/QuickAnneal.py "$Tini" "$T"
++        gmx grompp -f quickanneal.mdp -c ../anneal_ini.gro -p ../../topol.top -o quick.tpr -maxwarn "${PRESQ_MAXWARN:-10}"
++        gmx mdrun "${md_flags[@]}" -deffnm quick -c "$T.gro" >quick.console.log 2>&1
++        run_pre_equilibrium "$T"
++        run_sample "$T" "$dt"
+         cd ..
+-        a=`expr $a + 1`
+-    done
+-}
+-
+-## function PRE_SAM_CHECKED: #< T_eq T_addi
+-PRE_SAM_CHECKED() {
+-    echo "**********************  PRE_SAM_CHECKED  ************************"
+-    #echo "*******************  generate configuration  ********************"
+-    n_T_eq=${#T_eq[*]}
+-    python ../../PyKernel/CleanNonEq.py -Teq ${T_eq[@]}
+-    nohup gmx trjconv -f anneal.xtc -s anneal.tpr -dump 0 -o anneal_ini.gro <<< 0
+-    for T in ${T_addi[@]}
+-    do
+-        echo "*****************  generate configuration for ${T}  ******************"
+-        python ../../PyKernel/GetRunMdp.py $T $n_window
+-        cd $T
+-        python ../../../PyKernel/QuickAnneal.py ${T_eq[0]} $T
+-        nohup gmx grompp -f quickanneal.mdp -c ../anneal_ini.gro -p ../../topol.top -o quick -maxwarn 1000
+-        nohup gmx mdrun -deffnm quick -v -c ${T}_.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout
+-        nohup gmx trjconv -f quick.xtc -s quick.tpr -o ${T}_.gro -dump 5000 <<< 0
+-        ###
+-        ###PRE_EQU
+-        ###
+-        echo "*****************  PRE_EQU for Tempreture ${T}  ******************"
+-        nohup gmx grompp -f npt.mdp -c ${T}_.gro -o ${T}_pre -p ../../topol.top -maxwarn 1000
+-        nohup gmx mdrun -deffnm ${T}_pre -v -c ${T}_pre.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout &
+-        pid=$(ps -ef | grep "gmx mdrun -deffnm ${T}_pre" | grep -v grep | awk '{print $2}' )
+-        flag=0
+-        file="${T}_pre.gro"
+-        cat > curve_para.dat<<EOF
+-0.0  0.0
+-EOF
+-        until [[ $flag  == 1 || -e $file ]]
+-        do
+-            sleep 300
+-            echo "*********************************************************************************"
+-            flag=$(python ../../../PyKernel/StrexpJudge.py ${T}_pre.xtc ${T}_.gro ${T}_pre.tpr $dt ${SYSdir} curve_para.dat)
+-            echo $flag
+-        done
+-        if [ $flag != 0 ];then kill $pid;fi
+-        echo "*****************  PRE_EQU for Tempreture ${T} is done  ******************"
+-        nohup gmx energy -f ${T}_pre.edr -o den <<EOF
+-22
+-EOF
+-        #SUCH A SON OF BITCH!!!!!!!!!!
+-        dumpt=$(python ../../../PyKernel/ReadLastFrame.py den.xvg)
+-        nohup gmx trjconv -f ${T}_pre.xtc -s ${T}_pre.tpr -o ${T}.gro -dump $dumpt <<EOF
+-0
+-EOF
+-        cd ..
+-    done
+-    for T in ${T_addi[@]}
+-    do
+-        cd $T
+-        ###
+-        ###SAM
+-        ###
+-        echo "*****************  SAM for Tempreture ${T}  ******************"
+-        nohup gmx grompp -f nvt.mdp -c ${T}.gro -p ../../topol.top -o ${T} -maxwarn 1000
+-        nohup gmx mdrun -deffnm ${T} -v -c ${T}.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout &
+-        pid=$(ps -ef | grep "gmx mdrun -deffnm ${T} -v -c ${T}.gro" | grep -v grep | awk '{print $2}' )
+-        flag=0
+-        run_time=0
+-        until [ $flag != 0 ]
+-        do
+-            sleep 300
+-            run_time=`expr $run_time + 300`
+-            echo "****************************************************************************"
+-            flag=$(python ../../../PyKernel/FqJudge.py ${T}.xtc ${T}.gro ${T}.tpr $dt ${SYSdir})
+-            echo "The segment relaxation time at ${T}K is ${flag}ps."
+-            echo "****************************************************************************"
+-        done
+-        echo 
+-        sleep $run_time
+-        kill $pid
+-        echo "*****************  SAM for Tempreture ${T} is done  ******************"
+-        python ../../../PyKernel/FqJudge.py ${T}.xtc ${T}.gro ${T}.tpr $dt ${SYSdir}
+-        nohup gmx energy -f ${T}_pre.edr -o den<<EOF
+-22
+-EOF
+-        dumpt=$(python ../../../PyKernel/ReadLastFrame.py den.xvg)
+-        nohup gmx trjconv -f ${T}.xtc -s ${T}.tpr -o ${T}.gro -dump $dumpt <<EOF
+-0
+-EOF
+-        cp ${T}.gro ..
+-        mv ../${T}.gro ../../ini_.gro
+-        cd ..
+-    done
+-
+-}
+-
+-# function CHECK: < n_window T_list_l tau_l dt
++    done
++}
++
+ CHECK() {
+-    n_window=$1
+-    dt=$2
+-    #te=$[10*10**$1]
+-    checkresult=$(python ../../PyKernel/CheckComplete.py -T ${T_list_l[@]} -tau ${tau_l[@]} -nwin $n_window)
+-    if [ $checkresult == 1 ]
+-    then
+-        echo "********************************************************"
+-        echo "*                                                      *"
+-        echo "*             This window has completed!               *"
+-        echo "*                                                      *"
+-        echo "********************************************************"
+-        return 1
+-    else
+-        OLD_ISF=$IFS
+-        IFS=',' read -r -a arr <<< $checkresult
+-        IFS=' ' read -r -a T_eq <<< ${arr[0]}
+-        IFS=' ' read -r -a T_addi <<< ${arr[1]}
+-        echo "T_eq: ${T_eq[@]} ,  T_addi: ${T_addi[@]} "
+-        echo "T_eq: ${T_eq[@]} ,  T_addi: ${T_addi[@]} " > log.log
+-        ISF=$OLD_ISF
++    local status attempt
++    for attempt in 0 1 2; do
++        CAT_INFO "$n_window"
++        status=$(python ../../PyKernel/CheckComplete.py -T "${T_list_l[@]}" -tau "${tau_l[@]}" -nwin "$n_window")
++        if [[ "$status" == 1 ]]; then
++            return 0
++        fi
++        if (( attempt == 2 )); then
++            echo "PreSQ window $n_window did not pass the relaxation-time check" >&2
++            return 1
++        fi
++        IFS=, read -r keep add <<< "$status"
++        read -r -a T_eq <<< "$keep"
++        read -r -a T_addi <<< "$add"
+         PRE_SAM_CHECKED
+-        return 1
+-    fi
++    done
+ }
+ 
+ # function VFT: < n_window  n_window_next n_points_next
+@@ -350,7 +182,9 @@
+     echo ${tau_g[@]}
+     echo "************************ T_g tau_g *****************************"
+     OLD_IFS=$IFS
+-    IFS=' ' read -r -a T_next <<< $(python ../../PyKernel/VFT_fit.py -n $n_window -T ${T_list_g[@]} -tau ${tau_g[@]} -n_next $n_window_next -np_next $n_points_next )
++    next_temperatures=$(python ../../PyKernel/VFT_fit.py -n $n_window -T ${T_list_g[@]} -tau ${tau_g[@]} -n_next $n_window_next -np_next $n_points_next)
++    read -r -a T_next <<< "$next_temperatures"
++    test "${#T_next[@]}" -eq "$((n_points_next + 1))"
+     IFS=$OLD_IFS 
+     cd ../../
+ }
+@@ -368,7 +202,7 @@
+ INI_TRIAL() {
+     cd Run_Data/trial || exit
+     Ts=$1 
+-    T=670      # 初始猜测温度
++    T=${PRESQ_START_K:-800}
+     delta_T=200 # 初始搜索步长
+     min_delta=50 # 最小搜索步长，防止震荡死循环
+     flag=0
+@@ -378,38 +212,42 @@
+     
+     while [ $flag == 0 ]
+     do
++        (( count <= 6 && T >= 250 && T <= 2000 )) || { echo "Trial search did not converge" >&2; return 1; }
+         echo ">>> INI_TRIAL: Testing Temperature = ${T}K (Step = ${delta_T}K)..."
+         python ../../PyKernel/GetIniMdp.py $T
+-        nohup gmx grompp -f trial.mdp -c ../ini.gro  -p ../topol.top -o ini -maxwarn 100
+-        nohup gmx mdrun -deffnm ini -v -c ini_.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout &
++        gmx grompp -f trial.mdp -c ../ini.gro  -p ../topol.top -o ini -maxwarn "${PRESQ_MAXWARN:-10}"
++        gmx mdrun -deffnm ini -v -c ini_.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset >trial.console.log 2>&1
+         
+         file='ini_.gro'
+-        until [ -e $file ]
+-        do
+-            sleep 5 # 优化：避免 CPU 死循环
+-        done
++        test -s "$file"
+         
+-        nohup gmx trjconv -f ini.xtc -s ini.tpr -dump 1000 -o ini_.gro <<< 0
++        gmx trjconv -f ini.xtc -s ini.tpr -dump 1000 -o ini_.gro <<< 0
+         python ../../PyKernel/GetIniSamMdp.py $T
+-        nohup gmx grompp -f trial_sam.mdp -c ini_.gro  -p ../topol.top -o ini -maxwarn 100
+-        nohup gmx mdrun -deffnm ini -v -c ini_.gro -ntmpi 1 -ntomp $ntomp -gpu_id $gpuid -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu -pinoffset $pinoffset 1>stdin 2>stdout
+-        nohup gmx trjconv -f ini.xtc -s ini.tpr -dump 1000 -o ini_.gro <<< 0
+-        
+-        tau=$(python ../../PyKernel/FqJudge.py ini.xtc ini_.gro ini.tpr $dt ${SYSdir})
++        gmx grompp -f trial_sam.mdp -c ini_.gro  -p ../topol.top -o trial_sample -maxwarn "${PRESQ_MAXWARN:-10}"
++        gmx mdrun "${md_flags[@]}" -deffnm trial_sample -c trial_sample.gro >trial_sample.console.log 2>&1
++        if [[ -z "${PRESQ_Q_NM_INV:-}" ]]; then
++            PRESQ_Q_NM_INV=$(python "$PRESQ_PEAK_SCRIPT" trial_sample.xtc ini_.gro "$T" ..) || return 1
++            export PRESQ_Q_NM_INV
++        fi
++        tau=$(python ../../PyKernel/FqJudge.py trial_sample.xtc ini_.gro trial_sample.tpr "$dt" unused)
++        cp trial_sample.gro ini_.gro
+         
+         # 核心优化：获取状态码。0: 太低需升温, 1: 合适, 2: 太高需降温
+         status=$(python ../../PyKernel/CompareTaute.py -tau $tau -w 2)
+         
+         if [ "$status" == "1" ]; then 
+             flag=1
+-            echo ">>> INI_TRIAL: Target temperature ${T}K is acceptable!"
++            (( count <= 6 && T >= 250 && T <= 2000 )) || { echo "Trial search did not converge" >&2; return 1; }
++        echo ">>> INI_TRIAL: Target temperature ${T}K is acceptable!"
+         elif [ "$status" == "0" ]; then 
+-            echo ">>> INI_TRIAL: Relaxation too slow (tau=$tau). Increasing T by ${delta_T}K."
++            (( count <= 6 && T >= 250 && T <= 2000 )) || { echo "Trial search did not converge" >&2; return 1; }
++        echo ">>> INI_TRIAL: Relaxation too slow (tau=$tau). Increasing T by ${delta_T}K."
+             T=$((T + delta_T))
+             count=$((count + 1))
+             rm -f $file
+         elif [ "$status" == "2" ]; then
+-            echo ">>> INI_TRIAL: Relaxation too fast (tau=$tau). Decreasing T by ${delta_T}K."
++            (( count <= 6 && T >= 250 && T <= 2000 )) || { echo "Trial search did not converge" >&2; return 1; }
++        echo ">>> INI_TRIAL: Relaxation too fast (tau=$tau). Decreasing T by ${delta_T}K."
+             T=$((T - delta_T))
+             count=$((count + 1))
+             rm -f $file
+@@ -448,17 +282,8 @@
+     ntomp=$2
+     pinoffset=$3
+ 
+-    # 初始化工作目录
+-    if [ ! -d "Run_Data/trial" ]; then
+-        cd Run_Data
+-        python ../PyKernel/CreateInfo.py -gro ini.gro
+-        SYSdir=$(python ../PyKernel/FindNid.py -gro ini.gro -info sys.info)
+-        mkdir -p trial VFT
+-        cd ..
+-    else
+-        SYSdir=$(python PyKernel/FindNid.py -gro Run_Data/ini.gro -info Run_Data/sys.info)
+-    fi
+-
++    md_flags=(-ntmpi 1 -ntomp "$ntomp" -gpu_id "$gpuid" -pin off -nb gpu -bonded gpu -pme gpu -pmefft gpu)
++    mkdir -p Run_Data/trial Run_Data/VFT
+     # 全局参数定义
+     wslist=(1.5 2.5 3 3.5 4)
+     nplist=(8 8 8 8 4)
+@@ -469,9 +294,13 @@
+ 
+     # 断点续算加载
+     load_checkpoint
++    if (( CURRENT_STEP < nw )); then
++        test ! -d "Run_Data/windows${wslist[$CURRENT_STEP]}" || { echo "Unfinished window exists. Preserve it and restart from a completed-window backup." >&2; exit 2; }
++    fi
+ 
+     # 如果是全新的计算（CURRENT_STEP == 0），才跑 INI_TRIAL
+     if [ "$CURRENT_STEP" -eq 0 ]; then
++        test ! -e Run_Data/trial/ini.tpr || { echo "An earlier trial exists. Start in a fresh case attempt." >&2; exit 2; }
+         T_list_g=()
+         T_next=()
+         tau_g=()
+@@ -489,6 +318,7 @@
+         T_list=(${T_next[@]:1:$n_points})
+         Tini=${T_next[0]}
+         Tend=${T_next[$n_points]}
++        test "${#T_list[@]}" -eq "$n_points"
+ 
+         CONFI $n_points $Tini $Tend $n_window
+         echo "************************* CONFI preparation is done!   *************************"
+@@ -512,12 +342,16 @@
+         tau_l=()
+         CAT_INFO $n_window
+ 
++        coolest=${T_list_l[${#T_list_l[@]}-1]}
++        cp "$coolest/sample.gro" ../ini_.gro
+         i_=$(($i + 1))
+         # 最后一个 window 不需要做 VFT fit
+         if [ $i_ -lt $nw ]; then
+             VFT $n_window ${wslist[$i_]} ${nplist[$i_]}
+             echo "***************************** VFT fitting is done!   ***************************"
+             echo "Next Temperatures: ${T_next[@]}"
++        else
++            cd ../..
+         fi
+ 
+         T_list=()
+@@ -533,4 +367,4 @@
+ }
+ 
+ ## main get parameter to control gmx mdrun: gpuid ntomp pinoffset
+-main $1 $2 $3
++main "$1" "$2" "${3:-0}"
+--- a/PyKernel/Winconfi.py
++++ b/PyKernel/Winconfi.py
+@@ -8,22 +8,25 @@
+     f = open('anneal.mdp','w')
+     for line in lines:
+         l = line.split()
++        if not l:
++            continue
+         if l[0] == 'nsteps':
+-            f.write('nsteps     = 5000000\n')
++            f.write('nsteps     = 10000000\n')
+             #f.write('nsteps     = 10000\n')
+         elif l[0] == 'annealing_time':
+-            f.write('annealing_time = 0 5000\n')
++            f.write('annealing_time = 0 10000\n')
+         elif l[0] == 'annealing_temp':
+             f.write(f"annealing_temp = {Tini} {Tend}\n")
+         elif l[0] == 'ref_t':
+             f.write(f"ref_t    =   {Tini}\n")
+         elif l[0] == 'nstxout-compressed':
+-            f1.write('nstxout-compressed     = 500\n')
++            f.write('nstxout-compressed     = 500\n')
+         else :
+             f.write(line)
+     if not os.path.exists(f'windows{n}'):
+         os.system(f'mkdir windows{n}')
+-    os.system(f'mv anneal.mdp windows{n}')
++    f.close()
++    os.replace('anneal.mdp', f'windows{n}/anneal.mdp')
+     return f'windows{n}'
+ 
+ #default annealing time is 16 ps
+@@ -37,6 +40,8 @@
+         f2 = open(f'nvt.mdp', 'w')
+         for line in lines:
+             l = line.split()
++            if not l:
++                continue
+             if l[0] == 'nsteps':
+                 f1.write(f'nsteps     = {int(10*10**n*1000)}\n')
+                 f2.write(f'nsteps     = 100000000\n')
+@@ -76,9 +81,10 @@
+                 f2.write(line)
+     T=float(T)
+     if not os.path.exists(f'{T}'):
+-        os.system(f'mkdir {float(T):.1f}')
++        os.makedirs(f'{T:.1f}', exist_ok=True)
+     write_mdp(float(n),float(T))
+-    os.system(f'mv npt.mdp nvt.mdp {T:.1f}')
++    os.replace('npt.mdp', f'{T:.1f}/npt.mdp')
++    os.replace('nvt.mdp', f'{T:.1f}/nvt.mdp')
+     return 0
+ 
+ 
+--- a/PyKernel/GetIniMdp.py
++++ b/PyKernel/GetIniMdp.py
+@@ -7,6 +7,8 @@
+     f1 = open('trial.mdp', 'w')
+     for line in lines:
+         l = line.split()
++        if not l:
++            continue
+         if l[0] == 'nsteps':
+             f1.write('nsteps     = 1000000\n')
+             #f1.write('nsteps     = 10000\n')
+--- a/PyKernel/GetIniSamMdp.py
++++ b/PyKernel/GetIniSamMdp.py
+@@ -7,6 +7,8 @@
+     f1 = open('trial_sam.mdp', 'w')
+     for line in lines:
+         l = line.split()
++        if not l:
++            continue
+         if l[0] == 'nsteps':
+             f1.write('nsteps     = 1000000\n')
+             #f1.write('nsteps     = 10000\n')
+--- a/PyKernel/QuickAnneal.py
++++ b/PyKernel/QuickAnneal.py
+@@ -9,6 +9,8 @@
+     f = open('quickanneal.mdp','w')
+     for line in lines:
+         l = line.split()
++        if not l:
++            continue
+         if l[0] == 'nsteps':
+             f.write('nsteps     = 5000000\n')
+         elif l[0] == 'annealing_time':
+--- a/PyKernel/EquilibriumJudge.py
++++ b/PyKernel/EquilibriumJudge.py
+@@ -1,67 +1,37 @@
++import os
+ import scipy.optimize as op
+ import numpy as np
+ import mdtraj as md
+ from scipy import interpolate
+ 
+-def f(x,tau,beta):
+-    return np.exp(-(x/tau)**beta)
+-def Stretchexp(xtc,gro,tpr,dt,Nidpath,pre_):
+-    import MC_trj as mct
++def Fq_tau_calc(xtc,gro,tpr,dt,Nidpath):
+     import in_sca
+-    pre_para = np.loadtxt(pre_)
+     dt=float(dt)
+     traj = md.load(xtc,top=gro)
+     trj = np.array(traj.xyz)
+     box = traj.unitcell_lengths
++    if len(traj) < 3:
++        return 0
++    if box is None or not np.allclose(traj.unitcell_angles, 90, atol=0.1):
++        raise ValueError("PreSQ helper requires an orthorhombic box")
++    if not np.allclose(np.diff(traj.time), dt, rtol=0.01, atol=0.005):
++        raise ValueError("XTC time spacing differs from the PreSQ window settings")
+     boxl = box[-1]
+     #traj_MC = mct.MC_trajectory(tpr,xtc)
+     #traj_MC = mct.MassCenter_trj(trj,boxl,Nidpath)
+     traj_MC = trj
+     n_frames = len(traj_MC)
+     n_par = len(traj_MC[0])
+-    beta = []
+-    #we set q equal to 7 default
+-    #def f(x,A,tau,beta):
+-    #    return A*np.exp(-(x/tau)**beta)
+-    #for bframe in range(11,16):
+-    if 1:
+-        bframe = 10
+-        if bframe >= n_frames:
+-            bframe = None
+-        ret = in_sca.incoherrent_scattering(traj_MC[bframe:],12,[2*np.pi/boxl[0],2*np.pi/boxl[1],2*np.pi/boxl[2]],rtol=1e-2)
+-        Fq = np.abs(np.sum(ret[0],axis=-1) / n_par)
+-        t = np.arange(Fq.shape[0])*dt
+-        sigma=np.ones(len(t))
+-        tau,beta = op.curve_fit(f,Fq,t,sigma=sigma, absolute_sigma=True,  bounds=([0, 100], [100, 400]))[0]
+-    np.savetxt('Fq__.txt',np.vstack((t,Fq)).T)
+-    np.savetxt('curve_para.dat',np.array([tau,beta]))
+-    if ( (pre_para[0] - tau)**2 <=0.05 and (pre_para[1] - beta)**2 <=0.05 and Fq[-1] <= 0.368) or t[-1] >= 1e4:
+-        return 0
+-    else :
+-        return 0
+-
+-def Fq_tau_calc(xtc,gro,tpr,dt,Nidpath):
+-    import MC_trj as mct
+-    import in_sca
+-    dt=float(dt)
+-    traj = md.load(xtc,top=gro)
+-    trj = np.array(traj.xyz)
+-    box = traj.unitcell_lengths
+-    boxl = box[-1]
+-    #traj_MC = mct.MC_trajectory(tpr,xtc)
+-    #traj_MC = mct.MassCenter_trj(trj,boxl,Nidpath)
+-    traj_MC = trj
+-    n_frames = len(traj_MC)
+-    n_par = len(traj_MC[0])
+-    ret= in_sca.incoherrent_scattering(traj_MC,12,[2*np.pi/boxl[0],2*np.pi/boxl[1],2*np.pi/boxl[2]],rtol=1e-2)
++    ret= in_sca.incoherrent_scattering(traj_MC,float(os.environ["PRESQ_Q_NM_INV"]),[2*np.pi/boxl[0],2*np.pi/boxl[1],2*np.pi/boxl[2]],rtol=1e-2)
+     Fq = np.abs(np.sum(ret[0],axis=-1) / n_par)
++    Fq = Fq / Fq[0]
+     t = np.arange(Fq.shape[0])*dt
+     fi = interpolate.interp1d(t,Fq)
+     t_ = np.arange(t[0],t[-1],0.1)
+     Fq_ = fi(t_)
+     np.savetxt('Fq.txt',np.vstack([t_,Fq_]).T)
+     for n,Fqi in enumerate(Fq_):
+-        if (Fqi <= 0.368 and n != 0) or t_[n] >= 1e4+2:
++        if Fqi <= np.exp(-1) and n != 0:
+              tau = t_[n]
+              np.savetxt('tau.txt',np.array([tau]),fmt='%6.6f')
+              #return 0
+--- a/PyKernel/CheckComplete.py
++++ b/PyKernel/CheckComplete.py
+@@ -53,13 +53,16 @@
+     T_eq=""
+     T_addi=""
+     shift = 2.5
++    used = {round(T[i], 1) for i in range(n_points) if i not in flag}
+     for i in range(n_points):
+         if i in flag:
+-            T_addi += f'{-delta_T*(i-N_eq+1)+Tini+shift:.1f} '
++            candidate = round(-delta_T*(i-N_eq+1)+Tini+shift, 1)
++            while candidate in used:
++                candidate = round(candidate + 0.1, 1)
++            used.add(candidate)
++            T_addi += f'{candidate:.1f} '
+         else :
+             T_eq += str(T[i]) + ' '
+-    if T_eq == '':
+-        T_eq = T_addi.split(' ')[0] + ' '
+     return T_eq[:-1] + ',' + T_addi[:-1]
+ 
+ print(WinCheck(T,tau))
+--- a/PyKernel/VFT_fit.py
++++ b/PyKernel/VFT_fit.py
+@@ -23,7 +23,7 @@
+ 
+ 
+ def VFT(T,tau,D,T0):
+-    return tau*np.exp(D*T0/(T-T0))
++    return tau*np.exp(np.clip(D*T0/(T-T0), -700, 700))
+ #print(x,'\n',y)
+ x3 = np.array(x)
+ y3 = np.array(y)
+@@ -31,6 +31,7 @@
+ sigma_3 = np.ones(len(x3))*1
+ tau3,D3,T03 = op.curve_fit(VFT,x3,y3,sigma=sigma_3, absolute_sigma=True,  bounds=([1,1, 100], [10, 10, 400]))[0]
+ x_ = np.arange(-1050,-250,1)*-1
++x_ = x_[x_ > T03 + 1]
+ y_ = VFT(x_,tau3,D3,T03)
+ Tg='none'
+ for i,t in enumerate(y_):
+@@ -54,10 +55,10 @@
+ 
+ T_next=[]
+ for n,i in enumerate(y_):
+-    if i >= t_ and i <= t_next:
++    if t_ <= i <= t_next and x_[n] < x[-1]:
+         T_next.append(x_[n])
+ np.savetxt('check_T_next.txt',np.array(T_next))
+-delta_T = T_next[-1] - x3[-1]
++delta_T = T_next[-1] - x[-1] if T_next else -5 * n_points_next
+ #if n_window <=2.5:
+ #    n_points_next = 8
+ #else :
+--- a/PyKernel/in_sca.py
++++ b/PyKernel/in_sca.py
+@@ -120,4 +120,4 @@
+             this_len = len(qvi)
+-            if (0 < this_len < 1000) or (this_len > 0 and last_len == 0):
++            if (0 < this_len <= 1000) or (this_len > 0 and last_len == 0):
+                 break
+             if this_len > 1000:

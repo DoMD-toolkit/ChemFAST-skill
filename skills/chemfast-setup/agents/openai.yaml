@@ -1,0 +1,4 @@
+interface:
+  display_name: "ChemFAST · 环境配置"
+  short_description: "探测本机或 SSH 多机环境，核对计算资源与两套模拟依赖"
+  default_prompt: "用 $chemfast-setup 检查我的计算环境，生成可复用的节点配置，先不要提交模拟。"
