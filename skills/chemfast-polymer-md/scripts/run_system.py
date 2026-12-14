@@ -166,7 +166,7 @@ def run_system(args, record, save):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smiles", required=True, help="Repeat-unit PSMILES with two terminal * sites, e.g. '*CC*'")
+    parser.add_argument("--smiles", required=True, help="Repeat-unit PSMILES, e.g. '*CC*'. H caps the two outermost * sites of the chain.")
     parser.add_argument("--mol-id")
     parser.add_argument("--profile", choices=["model", "screen", "standard", "full"], default="standard",
                         help="model stops after energy minimization. screen stops after the stability test. standard (default) reports density, "
@@ -190,6 +190,8 @@ def main():
         parser.error("--gpu must match an entry in the inherited CUDA_VISIBLE_DEVICES")
     if args.mol_id and Path(args.mol_id).name != args.mol_id:
         parser.error("Use a simple molecule ID, without path separators")
+    print("Default end caps: H replaces the two outermost * sites of each chain. "
+          "Internal sites form inter-unit bonds.", flush=True)
     args.out_dir = args.out_dir.resolve()
     args.out_dir.mkdir(parents=True, exist_ok=False)
     result = args.out_dir / "result.json"
@@ -225,8 +227,18 @@ def main():
         save()
         print(record["error"], file=sys.stderr)
         return 1
-    record["status"] = "success"
+    last_stage = record["stage"]
+    record["stage"] = "model_report"
     save()
+    try:
+        from model_report import build
+        record["model_report"] = build(args.out_dir, args.out_dir / "preview", args.gmx)
+    except Exception as exc:
+        # Reporting must never trigger an MD retry.
+        record["model_report"] = {"error": f"{type(exc).__name__}: {exc}"}
+    record.update(status="success", stage=last_stage)
+    save()
+    print(json.dumps(record["model_report"]))
     print(result)
     return 0
 

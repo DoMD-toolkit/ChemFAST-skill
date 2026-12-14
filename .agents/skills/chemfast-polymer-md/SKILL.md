@@ -1,6 +1,6 @@
 ---
 name: chemfast-polymer-md
-description: Use ChemFAST, PyGAMD and GROMACS to build linear homopolymers from two-ended PSMILES, screen model stability, run high-throughput molecular dynamics at four temperatures, or analyze trajectories from completed runs. Supports a single system or a CSV batch on one or more Linux GPU hosts.
+description: Inspect two-ended PSMILES, extract chemical information, visualize models and retrieve reports. Use ChemFAST, PyGAMD and GROMACS to build linear homopolymers, screen model stability, run high-throughput molecular dynamics at four temperatures, or analyze trajectories from completed runs. Supports a single system or a CSV batch on one or more Linux GPU hosts.
 metadata:
   version: "1.0.0"
 ---

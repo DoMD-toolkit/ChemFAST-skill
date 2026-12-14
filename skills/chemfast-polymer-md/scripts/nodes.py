@@ -4,8 +4,6 @@
 import argparse
 import csv
 import json
-import math
-from statistics import median
 import os
 import re
 import shutil
@@ -66,6 +64,8 @@ def validated_tasks(path, report=False):
     from generate_predefined_cg import build_config
     if not tasks:
         raise ValueError("Empty polymer manifest")
+    print("Default end caps: H replaces the two outermost * sites of each chain. "
+          "Internal sites form inter-unit bonds.")
     for task in tasks:
         try:
             _, chains, atoms = build_config(task["smiles"])
@@ -107,10 +107,8 @@ def plan(args):
         (directory / "node.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
         slots = len(config["slots"])
         budget = int(config["reserve_bytes"]) + len(subset) * int(config["bytes_per_system"])
-        pilot = args.pilot_hours
-        duration = f"{math.ceil(len(subset) / slots) * pilot:.2f} h" if pilot else "needs pilot"
         print(f"{node}: {len(subset)} systems | {slots} GPU slots | "
-              f"storage budget incl. reserve {budget / 2**30:.2f} GiB | estimated wall time: {duration}")
+              f"storage budget incl. reserve {budget / 2**30:.2f} GiB")
 
 
 def local_checks(node, root, runner):
@@ -173,15 +171,7 @@ def snapshot(directories):
         completed = {k: sum(r.get(k) == "success" for r in records)
                      for k in ("modeling", "em", "evaluation", "production", "analysis")}
         active = Counter(r.get("stage", "unknown") for r in records if r["status"] == "running")
-        seconds = [sum(r.get("seconds", {}).values()) for r in records if r["status"] == "success"]
-        left = counts["pending"] + counts["running"]
-        estimate = "needs successful samples"
-        if not left:
-            estimate = "no pending or recorded running jobs"
-        elif seconds and median(seconds) > 0:
-            hours = math.ceil(left / len(node["slots"])) * median(seconds) / 3600
-            estimate = f"~{hours:.2f} h of work at full capacity ({len(seconds)} successes)"
-        print(f"{directory.name} [{node.get('profile', 'standard')}] {dict(counts)} | {estimate}")
+        print(f"{directory.name} [{node.get('profile', 'standard')}] {dict(counts)}")
         print("  Passed stages:", completed)
         if active:
             print("  Last reported stages:", dict(active))
@@ -302,7 +292,6 @@ def main():
     split.add_argument("--out", type=Path, required=True)
     split.add_argument("--profile", choices=PROFILES, default="standard",
                        help="Save the requested stopping point in each assignment (default: standard)")
-    split.add_argument("--pilot-hours", type=float, help="Measured hours per comparable job on one GPU")
     progress = sub.add_parser("status", help="Read progress across one or more node assignments")
     progress.add_argument("assignments", type=Path, nargs="+")
     local = sub.add_parser("local", help="Check, inspect or explicitly run a planned assignment",
@@ -322,8 +311,6 @@ def main():
         snapshot(args.assignments if args.action == "status" else [args.assignment])
         return 0
     if args.action == "plan":
-        if args.pilot_hours is not None and (not math.isfinite(args.pilot_hours) or args.pilot_hours <= 0):
-            cli.error("Use a finite, positive pilot duration")
         plan(args)
         return 0
     return run_node(args)

@@ -2,15 +2,15 @@
 
 An agent with terminal access can perform the checks below. A chat client without terminal access can explain the steps but cannot inspect the machine.
 
-Example request:
-
-> Use my SSH alias gpu-a. I have GPU 1 and logical CPUs 8–15. Check ChemFAST and PyGAMD in /work/myproject and prepare the node configuration. Stop before launching simulations.
+> Check the ChemFAST environment on this workstation. Stop after reporting what is available.
 
 ## 1. Inspect the target environment
 
-Confirm where the simulations will run. A local host is the Linux machine that executes the jobs. A desktop agent can connect to a designated remote compute node through an existing SSH alias. Use only hosts the user names and where direct execution is permitted. If the connection is missing, ask for the host or alias. Keep passwords and private keys out of chat.
+Set `S` to the absolute path of this skill. Start on the current machine in the intended working directory. Run `python3 "$S/scripts/site_check.py"` with the active interpreter. The report describes the terminal's actual environment, which may be a container or a remote shell already. A local Linux workstation can also run the simulations directly.
 
-Set `S` to the absolute path of this skill. For a preliminary read-only inventory from the controller, run `python3 "$S/scripts/site_check.py" --ssh gpu-a`. This requires Python 3 on the remote host and reports disk usage in the login directory.
+On macOS, surface the PyGAMD warning even if Python package metadata is present. The [CUDA modules used here](https://pygamd-v1.readthedocs.io/en/latest/cuda/cu-system-import.html) currently have no native macOS build. Local inspection does not require CUDA.
+
+Only for a requested remote check, run `python3 "$S/scripts/site_check.py" --ssh gpu-a` with the supplied alias. This requires Python 3 on the remote host and reports disk usage in its login directory. Keep passwords and private keys out of chat.
 
 The default inventory prints JSON and submits no job. Add `--report environment_report.json` to save a new local copy on request. `package_versions` uses installed distribution metadata in the inspected Python interpreter. A null entry means that metadata was not found there. Editable source trees and tools in other environments may still be available. Report paths, GPU inventory and disk space as observations. Leave workflow readiness unverified until the dependency checks pass.
 
@@ -40,7 +40,7 @@ Create `nodes.json` in the project's private working directory using the [exampl
 | `slots` | Each slot uses one assigned GPU and a set of logical CPU IDs that does not overlap other slots. |
 | `reserve_bytes`, `bytes_per_system`, `capacity` | Disk reserve, peak bytes per active system and maximum systems assigned to this host. Use a pilot to refine the storage estimate. |
 
-Run the check on the intended host with its matching key. Select `polymer`, `pi` or `both`.
+Run the check on the intended host with its matching key. For a local workstation, the example key `node-a` can refer to this machine with its actual hostname. No SSH alias is required. Select `polymer`, `pi` or `both`.
 
 ```bash
 python3 "$S/scripts/site_check.py" --nodes nodes.json --node node-a --workflow both --write-env node-a.env

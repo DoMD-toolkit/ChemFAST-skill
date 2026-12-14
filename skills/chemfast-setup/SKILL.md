@@ -1,6 +1,6 @@
 ---
 name: chemfast-setup
-description: Inspect and configure a local Linux host or designated SSH nodes for ChemFAST, PyGAMD and GROMACS. Use for dependency checks, GPU and CPU assignments, disk budgets and reusable node configurations for linear polymer MD or polyimide PreSQ.
+description: Inspect the current machine by default or an explicitly requested SSH host. Check platform support and configure Linux workstations for ChemFAST, PyGAMD and GROMACS. Use for dependency checks, GPU and CPU assignments, disk budgets and reusable node configurations for linear polymer MD or polyimide PreSQ.
 metadata:
   version: "1.0.0"
 ---
@@ -11,11 +11,19 @@ This skill works independently. Limit setup to the local machine or direct SSH h
 
 ## Check a machine (default)
 
-For "check the environment", "can this machine run ChemFAST?" or a similar request, run only the read-only inventory below. Use the existing SSH alias exactly as provided, or omit `--ssh HOST` for a local check. No node list, installation, file transfer, GPU assignment, sample job or watcher is needed.
+**Local by default.** For “environment test” or “can this machine run ChemFAST?”, inspect the machine where the current terminal runs. Use the active Python 3 interpreter (`python` or `python3`). No server, SSH configuration or `nodes.json` is needed. Do not search for hosts or ask for a cluster.
+
+```bash
+python3 "$S/scripts/site_check.py"
+```
+
+**Remote only on request.** When the user requests a remote check, use their existing SSH alias. Ask for the alias only if that remote target is missing. Do not silently switch machines if a check fails.
 
 ```bash
 python3 "$S/scripts/site_check.py" --ssh HOST
 ```
+
+Identify the inspected machine using `target`, `hostname` and `system`. Report any `platform_warning` in the user's language. On macOS (Darwin), the PyGAMD CUDA modules required here currently have no native build for Apple Silicon or Intel. Local inventory, RDKit input inspection and viewing reports remain available. Skip native PyGAMD installation and GPU simulation on macOS. A local Linux workstation with NVIDIA CUDA can run both workflows directly.
 
 Report the host, inspected directory, interpreter, detected software and versions, GPU visibility, allowed CPUs, free disk space, problems and checks still needed. Only claim package detection for the inspected interpreter. A login shell may differ from the user's simulation environment. Do not infer GPU allocation from free memory. Report missing access as such. **Stop here. No job was submitted by this check.**
 

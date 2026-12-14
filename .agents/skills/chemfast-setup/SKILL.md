@@ -1,6 +1,6 @@
 ---
 name: chemfast-setup
-description: Inspect and configure a local Linux host or designated SSH nodes for ChemFAST, PyGAMD and GROMACS. Use for dependency checks, GPU and CPU assignments, disk budgets and reusable node configurations for linear polymer MD or polyimide PreSQ.
+description: Inspect the current machine by default or an explicitly requested SSH host. Check platform support and configure Linux workstations for ChemFAST, PyGAMD and GROMACS. Use for dependency checks, GPU and CPU assignments, disk budgets and reusable node configurations for linear polymer MD or polyimide PreSQ.
 metadata:
   version: "1.0.0"
 ---

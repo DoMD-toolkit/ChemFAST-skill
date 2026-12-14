@@ -1,4 +1,4 @@
-"""Read-only inventory or execution-node checks. Never starts MD or changes a grant."""
+"""Inspect this machine by default. Use --ssh only for a requested remote inventory. Never starts MD."""
 import argparse
 import json
 import os
@@ -17,14 +17,27 @@ except ImportError:  # Inventory can run on older login hosts.
     metadata = None
 
 
+def platform_warning(system):
+    if system == "Darwin":
+        return ("The PyGAMD CUDA modules used by ChemFAST have no native macOS build "
+                "(Apple Silicon or Intel). Local inventory and RDKit input checks are still possible. "
+                "Use Linux with an NVIDIA GPU and CUDA for these simulations.")
+    if system != "Linux":
+        return "Local inspection is available. These simulation workflows require Linux with NVIDIA CUDA."
+    return None
+
+
 def inventory():
     tools = {tool: shutil.which(tool) for tool in
              ("python", "conda", "chemfast", "gmx", "nvidia-smi", "taskset", "flock")}
-    result = dict(hostname=socket.gethostname(), system=platform.system(), python=sys.executable,
+    result = dict(target="local", hostname=socket.gethostname(), system=platform.system(), python=sys.executable,
                   commands=tools, workdir=str(Path.cwd()), free_bytes=shutil.disk_usage(".").free,
                   allowed_cpus=sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
                   cuda_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
                   presq_home=os.environ.get("PRESQ_HOME"))
+    warning = platform_warning(result["system"])
+    if warning:
+        result["platform_warning"] = warning
     if tools["nvidia-smi"]:
         try:
             gpu_info = subprocess.check_output(
@@ -52,8 +65,9 @@ def inventory():
 
 
 def check(node, workflow):
-    if platform.system() != "Linux":
-        raise SystemExit("Run this check on the assigned Linux compute node")
+    warning = platform_warning(platform.system())
+    if warning:
+        raise SystemExit(warning)
     if socket.gethostname() != node["hostname"]:
         raise SystemExit("Hostname mismatch")
     cpus = [cpu for slot in node["slots"] for cpu in slot["cpus"]]
@@ -135,14 +149,14 @@ if __name__ == "__main__":
         cli.error("Provide --workflow when checking a node, omit it for inventory")
     if args.report and args.nodes:
         cli.error("--report is for local or SSH inventory only")
-    if args.ssh:
+    if args.ssh is not None:
         if args.nodes or args.node or args.write_env or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.ssh):
             cli.error("For SSH inventory supply only --ssh and an existing SSH alias")
         raw = subprocess.check_output(
             ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", args.ssh, "python3", "-B", "-"],
             input=Path(__file__).read_bytes(), timeout=60)
         report = json.loads(raw)
-        report["ssh_alias"] = args.ssh
+        report.update(target="ssh", ssh_alias=args.ssh)
     if args.write_env and not args.nodes:
         cli.error("--write-env requires a checked node")
     if bool(args.nodes) != bool(args.node):
@@ -155,7 +169,7 @@ if __name__ == "__main__":
         if args.write_env:
             save_env(node, args.write_env, "pi" in modes)
     else:
-        if not args.ssh:
+        if args.ssh is None:
             report = inventory()
         output = json.dumps(report, indent=2)
         if args.report:

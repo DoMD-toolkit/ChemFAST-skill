@@ -8,11 +8,17 @@ Open the **repository root** in OpenCode or Codex. Start a new session and ask:
 
 > Use the chemfast skill. What can you help me do? Do not run any jobs.
 
-For a first environment check, replace `gpu-a` with your existing SSH alias:
+Start with the machine where the agent's terminal runs. A local workstation needs no SSH server or cluster configuration.
 
-> Use chemfast to inspect the environment on gpu-a over SSH. Report what you found.
+> Use chemfast to check my environment.
 
-This request ends after a read-only inventory. It does not create a node configuration, run a demo, submit MD or start a watcher. The report tells you which host, directory and interpreter were inspected, which packages were detected and what still needs verification. Detection alone cannot establish that a simulation will work.
+For a remote check, explicitly name an existing SSH alias.
+
+> Use chemfast to inspect gpu-a over SSH.
+
+Both checks are read-only. Neither creates a node configuration, runs a demo, submits MD or starts a watcher. The report tells you which host, directory and interpreter were inspected, which packages were detected and what still needs verification. Detection alone cannot establish that a simulation will work.
+
+**Mac users** can run the inventory, inspect PSMILES with RDKit and view reports locally. The [PyGAMD CUDA modules](https://pygamd-v1.readthedocs.io/en/latest/cuda/cu-system-import.html) used here currently have no native macOS build for Apple Silicon or Intel. Run the simulations on a Linux workstation with an NVIDIA GPU and CUDA, locally or via SSH.
 
 Use [chemfast](skills/chemfast/SKILL.md) as the starting point. Describe the outcome you want, such as a minimized structure, a stability check, a batch simulation or a property report. Use a specialist directly if you already know which one you need.
 
@@ -26,7 +32,11 @@ Use [chemfast](skills/chemfast/SKILL.md) as the starting point. Describe the out
 
 ### What a polymer run includes
 
+**Default end caps.** H replaces the two outermost `*` sites of each linear chain. Internal attachment sites bond to the next unit. Ask for a PSMILES inspection to see the repeat, H-capped trimer, predicted formula and selected functional groups without running MD.
+
 For models alone, stop at the minimized structure and topology. For a stability screen, add 100 ps at 400 K. The standard workflow already includes this check. For each system that passes, it starts a 33 ns simulation from the minimized structure and samples at 600, 800, 900 and 1000 K for 1 ns each.
+
+Each successful run produces an [offline model report](skills/chemfast-polymer-md/SKILL.md#return-the-model-report) with a chain view and periodic cell. A completed screen adds a 2×2 plot of potential energy, temperature, pressure and density. The agent can retrieve the ZIP over SSH, verify its checksum and show the images locally. Trajectories stay on the compute host.
 
 The standard output includes density, radius of gyration, fractional free volume, the radial distribution function, the static structure factor and the self-intermediate scattering function at q = 8 nm⁻¹. Use the saved trajectories for additional measurements such as mean-square displacement, orientational relaxation and scattering at multiple length scales.
 
@@ -72,13 +82,15 @@ Keep scripts, assets and references inside their respective folders. Choose one 
 
 ### Planning and progress
 
-The polymer planner saves the requested stopping point with each assignment. It reports the aggregate simulated time and disk budget. Supply a representative wall time per system for a runtime estimate. **Batch launch now requires `nodes.py local ASSIGNMENT --run`.** A bare `local` command does not launch anything. `--check` and `--status` are separate actions. See the [batch commands](skills/chemfast-polymer-md/SKILL.md#4-run-a-batch) before updating existing launch scripts.
+The polymer planner saves the requested stopping point with each assignment. It reports the aggregate simulated time and disk budget. The planner and status commands omit hardware-dependent time predictions. **Batch launch now requires `nodes.py local ASSIGNMENT --run`.** A bare `local` command does not launch anything. `--check` and `--status` are separate actions. See the [batch commands](skills/chemfast-polymer-md/SKILL.md#4-run-a-batch) before updating existing launch scripts.
 
-Use the read-only status command to review the latest attempts across assignments. Reported stages are snapshots. Verify that processes are still active before relying on time estimates. For completed standard analyses, request a six-panel property figure, a combined CSV and a coverage summary.
+Use the read-only status command to review the latest attempts across assignments. Reported stages are snapshots. Verify that processes are still active on the host. For completed standard analyses, request a six-panel property figure, a combined CSV and a coverage summary.
 
 ## Example requests
 
-> Use $chemfast-setup to inspect my existing SSH host gpu-a. Report visible tools, Python packages, CPU limits and disk space. Stop after the read-only inventory.
+> Use $chemfast-setup to inspect this workstation. Report visible tools, Python packages, CPU limits and disk space. Stop after the read-only inventory.
+
+> Use chemfast to inspect `*CC*`. Show the attachment path, H-capped trimer and expected chain composition. Stop before modeling.
 
 > Use $chemfast-polymer-md to validate the examples and plan assignments using nodes.json. Do not start simulations.
 
@@ -94,6 +106,6 @@ Use the read-only status command to review the latest attempts across assignment
 
 ## Verification
 
-Run `python tests/check_entrypoints.py` and `python tests/check_workflows.py` from the repository root with the test dependencies of both workflows available in one Python environment. The offline tests use simulated command responses for MD stages and synthetic data for trajectory analysis and fitting. Validate GPU execution on the intended Linux host separately.
+Run `python tests/check_entrypoints.py` and `python tests/check_workflows.py` from the repository root with the test dependencies of both workflows available in one Python environment. The offline tests cover PSMILES extraction, preview generation and checksum verification. They use simulated command responses for MD stages and synthetic data for trajectory analysis and fitting. Validate GPU execution on the intended Linux host separately.
 
 Keep node settings and environment files in a private working directory. Distinguish a successful build, a completed simulation, usable data and physical equilibration when reporting results. Review upstream licenses before redistributing third-party resources.
