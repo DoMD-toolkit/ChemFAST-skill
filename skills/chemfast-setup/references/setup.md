@@ -12,7 +12,9 @@ Confirm where the simulations will run. A local host is the Linux machine that e
 
 Set `S` to the absolute path of this skill. For a preliminary read-only inventory from the controller, run `python3 "$S/scripts/site_check.py" --ssh gpu-a`. This requires Python 3 on the remote host and reports disk usage in the login directory.
 
-For the final check, place the skill on the target host or a shared drive. Switch to the actual working directory on the target filesystem and run:
+The default inventory prints JSON and submits no job. Add `--report environment_report.json` to save a new local copy on request. `package_versions` uses installed distribution metadata in the inspected Python interpreter. A null entry means that metadata was not found there. Editable source trees and tools in other environments may still be available. Report paths, GPU inventory and disk space as observations. Leave workflow readiness unverified until the dependency checks pass.
+
+For a requested configuration check, place the skill on the target host or a shared drive. Switch to the actual working directory on the target filesystem and run:
 
 ```bash
 python3 "$S/scripts/site_check.py"

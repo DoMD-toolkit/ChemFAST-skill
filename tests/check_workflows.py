@@ -165,7 +165,13 @@ def check_standard(root):
             assert 0 <= d["FFV_percent"] <= 100 and d["Rg_nm"] > 0 and d["fq_q_nm_inv"] == 8
             np.testing.assert_allclose(d["density_g_cm3"], sum(u.atoms.masses)*.00166053906660/64)
             np.testing.assert_allclose(d["Fq"], 1, atol=1e-5)
-    print("AA: six properties on short static PE trajectories OK")
+    from report import report
+    summary = root / "report"
+    report([out], summary)
+    assert json.loads((summary / "summary.json").read_text())["systems"] == 1
+    assert len((summary / "properties.csv").read_text().splitlines()) == 5
+    assert (summary / "properties.png").stat().st_size > 0
+    print("AA: six properties and report on short static PE trajectories OK")
 
 
 if __name__ == "__main__":

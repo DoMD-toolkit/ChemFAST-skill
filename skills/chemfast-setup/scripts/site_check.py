@@ -11,6 +11,11 @@ import socket
 import subprocess
 import sys
 
+try:
+    from importlib import metadata
+except ImportError:  # Inventory can run on older login hosts.
+    metadata = None
+
 
 def inventory():
     tools = {tool: shutil.which(tool) for tool in
@@ -21,10 +26,29 @@ def inventory():
                   cuda_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
                   presq_home=os.environ.get("PRESQ_HOME"))
     if tools["nvidia-smi"]:
-        probe = subprocess.run([tools["nvidia-smi"], "--query-gpu=index,uuid,name,memory.free",
-                                "--format=csv,noheader"], capture_output=True, text=True, timeout=20)
-        result["gpu_inventory"] = (probe.stdout or probe.stderr).splitlines()
-    print(json.dumps(result, indent=2))
+        try:
+            gpu_info = subprocess.check_output(
+                [tools["nvidia-smi"], "--query-gpu=index,uuid,name,memory.free", "--format=csv,noheader"],
+                stderr=subprocess.STDOUT, text=True, timeout=20)
+            result["gpu_inventory"] = gpu_info.splitlines()
+        except subprocess.CalledProcessError as exc:
+            result["gpu_error"] = exc.output.strip()
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            result["gpu_error"] = str(exc)
+    versions = {}
+    for package in ("chemfast", "pygamd", "MDAnalysis", "rdkit", "numpy", "scipy",
+                    "numba", "torch", "networkx", "matplotlib", "tqdm"):
+        if metadata is None:
+            versions[package] = None
+            continue
+        try:
+            versions[package] = metadata.version(package)
+        except metadata.PackageNotFoundError:
+            versions[package] = None
+    result.update(mode="inventory", jobs_submitted=0, package_versions=versions,
+                  unchecked=["workflow imports", "force-field files", "GPU allocation",
+                             "GPU execution", "physical results"])
+    return result
 
 
 def check(node, workflow):
@@ -103,17 +127,22 @@ if __name__ == "__main__":
     cli.add_argument("--nodes", type=Path)
     cli.add_argument("--node")
     cli.add_argument("--ssh", help="Read-only inventory via an existing SSH alias")
+    cli.add_argument("--report", type=Path, help="Save inventory JSON locally to a new file")
     cli.add_argument("--write-env", type=Path)
     cli.add_argument("--workflow", choices=["polymer", "pi", "both"])
     args = cli.parse_args()
     if bool(args.workflow) != bool(args.nodes):
         cli.error("Provide --workflow when checking a node, omit it for inventory")
+    if args.report and args.nodes:
+        cli.error("--report is for local or SSH inventory only")
     if args.ssh:
         if args.nodes or args.node or args.write_env or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.ssh):
             cli.error("For SSH inventory supply only --ssh and an existing SSH alias")
-        subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", args.ssh,
-                        "python3", "-"], input=Path(__file__).read_bytes(), check=True, timeout=60)
-        sys.exit()
+        raw = subprocess.check_output(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", args.ssh, "python3", "-B", "-"],
+            input=Path(__file__).read_bytes(), timeout=60)
+        report = json.loads(raw)
+        report["ssh_alias"] = args.ssh
     if args.write_env and not args.nodes:
         cli.error("--write-env requires a checked node")
     if bool(args.nodes) != bool(args.node):
@@ -126,4 +155,10 @@ if __name__ == "__main__":
         if args.write_env:
             save_env(node, args.write_env, "pi" in modes)
     else:
-        inventory()
+        if not args.ssh:
+            report = inventory()
+        output = json.dumps(report, indent=2)
+        if args.report:
+            with args.report.open("x", encoding="utf-8") as handle:
+                handle.write(output + "\n")
+        print(output)

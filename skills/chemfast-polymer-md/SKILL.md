@@ -11,20 +11,23 @@ Explain the plan in the user's language. Give the number of systems, what will r
 
 Ask for missing monomers, essential chemistry or resource assignments when needed. Preserve the supplied PSMILES, end groups and stereochemistry. Never infer a structure from a name alone.
 
+A machine or software check belongs to `chemfast-setup` and ends with a report. Never use the demo or a simulation to answer an environment check.
+
 ## Choose the scope
 
 | User goal | Work and deliverables | Entry point |
 |---|---|---|
 | Validate inputs or plan a batch | Check attachment sites, estimate chain and atom counts, and optionally assign systems to hosts. No simulation runs. | `nodes.py validate` or `nodes.py plan` |
-| Test a new node or screen stability | Build, pack and minimize each model, then run 100 ps at 400 K. Stop and report the final structure, logs and screening status. | `run_system.py --profile screen` |
+| Build models only | Pack and minimize the system. Deliver `evaluation/em/em0.gro`, `aa/system.top`, its includes and `result.json`. Skip the 400 K screen and production. | `run_system.py --profile model` |
+| Run an explicit stability screen | Build, pack and minimize each model, then run 100 ps at 400 K. Stop and report the final structure, logs and screening status. | `run_system.py --profile screen` |
 | Run the complete workflow or obtain routine properties | After screening, run 33 ns of MD including 1 ns of sampling at each of 600, 800, 900 and 1000 K. Report six properties in a CSV and four NPZ files. | `run_system.py --profile standard` (default) or `nodes.py local` |
 | Study diffusion, orientational relaxation or motion across length scales | Use the same 33 ns simulation with extended analysis. Save multi-q scattering, mean-square displacements, autocorrelation functions, coordination numbers and dihedral distributions in a PKL file. Allow extra memory, GPU memory and temporary storage. | `run_system.py --profile full` |
 
 **The standard workflow includes the complete simulation.** Its six observables are density, radius of gyration (Rg), fractional free volume (FFV), the radial distribution function (RDF), the static structure factor S(q) and the self-intermediate scattering function F(q,t) at q = 8 nm⁻¹. Mention extended analysis only when the user needs extra observables. If the trajectories already exist, go to section 5.
 
-For an initial test on a new node with no scope specified, recommend one representative system from the supplied list. Use polyethylene (`PE_DEMO`) only if the user chose the examples. If they requested the whole batch, honor that scope. A standalone screen stops after 100 ps. When production is already requested, use the workflow that includes screening so the model is built only once.
+For a requested simulation pilot, recommend one representative system from the supplied list. Use polyethylene (`PE_DEMO`) only if the user chose the examples. If they requested the whole batch, honor that scope. A standalone screen stops after 100 ps. When production is already requested, use the workflow that includes screening so the model is built only once.
 
-For example, after validating both demo inputs on a single-GPU node, if the user has yet to choose the scope, ask:
+For example, if the user explicitly wants to simulate the demo inputs and both passed validation, ask about the desired results when needed.
 
 > Both examples passed the input checks. I recommend starting with polyethylene (PE_DEMO) to test model building, packing and GPU execution. I can stop after 100 ps at 400 K and report the final structure and logs. If you want the four-temperature properties now, I can run both examples one at a time, with 33 ns of MD for each system that passes screening. Which outcome would you prefer?
 
@@ -48,7 +51,7 @@ python "$S/scripts/nodes.py" validate --tasks "$S/assets/examples.csv"
 
 ## 3. Run one system
 
-This example runs the standard workflow. For a short test, append `--profile screen` to stop after step 2. Use a fresh output directory for each build.
+This example runs the standard workflow. For model building alone, append `--profile model` to stop after step 1. This still uses the GPU for building, packing and minimization. For a requested stability test, append `--profile screen` to stop after step 2. Use a fresh output directory for each build.
 
 ```bash
 python "$S/scripts/run_system.py" --mol-id PE_DEMO --smiles '*CC*' \
@@ -67,16 +70,22 @@ Copy the [node template](assets/nodes.example.json) and set each hostname, execu
 The planner writes assignments locally. Transfer the skill and each assignment to its designated host, then run the local commands on that host. The scripts do not open SSH connections.
 
 ```bash
-python "$S/scripts/nodes.py" plan --nodes nodes.json --tasks polymers.csv --out assignments
+python "$S/scripts/nodes.py" plan --nodes nodes.json --tasks polymers.csv --profile standard --out assignments
 # On the assigned host, with S set to the installed skill directory
 python "$S/scripts/nodes.py" local assignments/node-a --check
-python "$S/scripts/nodes.py" local assignments/node-a
+python "$S/scripts/nodes.py" local assignments/node-a --run
 python "$S/scripts/nodes.py" local assignments/node-a --status
 ```
 
-The node runner uses the standard workflow. Each GPU processes one system at a time, and GPU slots run in parallel. For screening alone, run the single-system screen for each input. For additional properties, use section 5 on the completed cases. If `CUDA_VISIBLE_DEVICES` is inherited, the batch runner requires the assigned GPU UUIDs in that list.
+The plan records `--profile model`, `screen`, `standard` (default) or `full` for each partition. Select the requested stopping point when planning. Use a fresh assignment directory for a different scope. Older assignments without a profile use standard. Inspect the selected profile before launch. Each GPU handles one system at a time and slots run in parallel. The local command requires an explicit action. `--check` and `--status` never dispatch jobs. Use `--run` only for requested pending jobs, and `--retry` only for requested retries. Retry also processes pending work and skips running and successful records.
 
-Within each assignment, inspect `runs/summary.csv` and `runs/<mol_id>/<timestamp>/result.json`. Report counts for model building, screening, production, analysis and pending work separately. Keep the assignment if dispatch pauses for low disk space. After fixing a failure, use `--retry` on the original assignment to create a new attempt and preserve prior records.
+The plan estimates aggregate simulation time, including 0.1 ns for each requested screen. This is simulated time. For a wall-time estimate add `--pilot-hours 1.25` only if a representative job at the same scope actually took 1.25 hours on comparable hardware. The estimate assumes full slot availability and equal job times. The storage budget includes the reserve and one peak allowance per retained system. Without a benchmark report wall time as unknown.
+
+If `CUDA_VISIBLE_DEVICES` is inherited, the batch runner requires the assigned GPU UUIDs in that list.
+
+For a read-only progress snapshot across accessible partitions run `python "$S/scripts/nodes.py" status assignments/node-a assignments/node-b`. With separate filesystems query each host directly. The snapshot reads the latest attempts, counts terminal outcomes separately from successes and estimates remaining work from successful timings and configured slots. Running jobs count as a full remaining job. The snapshot cannot prove process liveness or detect an idle queue. Check the host before reporting an active job, recovery or a finish time. Do not promise future notifications without an active monitor.
+
+Within each assignment, inspect `runs/summary.csv` and `runs/<mol_id>/<timestamp>/result.json`. Report counts for model building, screening, production, analysis and pending work separately. Keep the assignment if dispatch pauses for low disk space. For authorized retries after fixing a failure, use `--retry` on the original assignment to create a new attempt and preserve prior records.
 
 ## 5. Analyze a completed case
 
@@ -89,3 +98,13 @@ python "$S/scripts/analyze_case.py" runs/PE_DEMO --backend cpu --threads 4
 Check `analysis/standard/complete.json`, `properties.csv` and four NPZ files. Append `--profile full` for `analysis/full/data.pkl` and its completion marker. To obtain both sets of files, run both analyses on the same trajectories.
 
 For missing frames, mapping errors or unsupported parameters, report the system ID, failed stage, log path and cause. Preserve trajectories and thresholds. Evaluate physical equilibration separately from workflow completion.
+
+## 6. Summarize standard properties
+
+For a requested summary, pass one or more assignment directories or explicit `analysis/standard` directories. Use a new output folder.
+
+```bash
+python "$S/scripts/report.py" assignments/node-a assignments/node-b --out report
+```
+
+The report contains a combined scalar table (`properties.csv`), a six-panel figure (`properties.png`) and coverage (`summary.json`). For assignments the latest attempt is used. Systems lacking a standard completion marker are listed separately. The figure shows scalar distributions and pointwise median curves. The RDF groups all heavy neighbors around carbon centers and omits systems without carbon centers. Report the included count and omissions. Never infer equilibrium from a completion marker.

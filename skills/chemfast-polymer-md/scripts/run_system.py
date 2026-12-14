@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build one linear polymer with ChemFAST and screen it at 400 K for 100 ps.
+"""Build and minimize one linear polymer with ChemFAST. Optionally screen at 400 K for 100 ps.
 After screening, standard and full both run 33 ns of MD with 1 ns of sampling
 at each of 600, 800, 900 and 1000 K. They differ only in trajectory analysis.
 """
@@ -133,13 +133,17 @@ def run_system(args, record, save):
 
     em, eq = root / "evaluation" / "em", root / "evaluation" / "eq_try"
     em.mkdir(parents=True)
-    eq.mkdir()
     run("em_grompp", [args.gmx, "grompp", "-f", MDP / "em.mdp", "-c", aa / "optimized.gro",
                       "-p", top, "-o", "em0.tpr", "-maxwarn", str(args.maxwarn)], em)
     md = [args.gmx, "mdrun", "-ntmpi", "1", "-ntomp", threads, "-gpu_id", "0"]
     run("em_mdrun", [*md, "-deffnm", "em0", "-c", "em0.gro"], em)
     check_gro(em / "em0.gro", count)
     record.update(em="success", em_fmax_kj_mol_nm=em_force(em / "em0.log"))
+    if args.profile == "model":
+        record["model_endpoint"] = "evaluation/em/em0.gro"
+        save()
+        return
+    eq.mkdir()
     run("eq_grompp", [args.gmx, "grompp", "-f", MDP / "eq_try.mdp", "-c", em / "em0.gro",
                       "-p", top, "-o", "eq1_try.tpr", "-maxwarn", str(args.maxwarn)], eq)
     run("eq_mdrun", [*md, "-s", "eq1_try.tpr", "-deffnm", "eq1", "-c", "eq1.gro",
@@ -164,8 +168,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smiles", required=True, help="Repeat-unit PSMILES with two terminal * sites, e.g. '*CC*'")
     parser.add_argument("--mol-id")
-    parser.add_argument("--profile", choices=["standard", "screen", "full"], default="standard",
-                        help="screen stops after the stability test. standard (default) reports density, "
+    parser.add_argument("--profile", choices=["model", "screen", "standard", "full"], default="standard",
+                        help="model stops after energy minimization. screen stops after the stability test. standard (default) reports density, "
                              "Rg, FFV, RDF, S(q) and F(q,t) at q=8 nm^-1 in CSV and NPZ. "
                              "full writes extended analysis to PKL including multi-q scattering, "
                              "mean-square displacements, orientation correlations and coordination numbers.")

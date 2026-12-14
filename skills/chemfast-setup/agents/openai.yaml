@@ -1,4 +1,4 @@
 interface:
   display_name: "ChemFAST · Environment Setup"
   short_description: "Check software and resources on local or SSH compute nodes"
-  default_prompt: "Use $chemfast-setup to inspect my compute environment and prepare a reusable node configuration without launching simulations."
+  default_prompt: "Use $chemfast-setup to inspect my compute environment. Report detected tools and unchecked requirements, then stop."

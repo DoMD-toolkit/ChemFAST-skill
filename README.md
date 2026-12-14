@@ -2,6 +2,20 @@
 
 Build polymer models from a list of molecular structures, run molecular dynamics on one or more Linux GPU hosts, and analyze the resulting trajectories. Each skill installs independently. Both simulation workflows read trajectories with MDAnalysis and can share a Python environment.
 
+## Quick start
+
+Open the **repository root** in OpenCode or Codex. Start a new session and ask:
+
+> Use the chemfast skill. What can you help me do? Do not run any jobs.
+
+For a first environment check, replace `gpu-a` with your existing SSH alias:
+
+> Use chemfast to inspect the environment on gpu-a over SSH. Report what you found.
+
+This request ends after a read-only inventory. It does not create a node configuration, run a demo, submit MD or start a watcher. The report tells you which host, directory and interpreter were inspected, which packages were detected and what still needs verification. Detection alone cannot establish that a simulation will work.
+
+Use [chemfast](skills/chemfast/SKILL.md) as the starting point. Describe the outcome you want, such as a minimized structure, a stability check, a batch simulation or a property report. Use a specialist directly if you already know which one you need.
+
 ## Choose a skill
 
 | Skill | What you provide | What you get |
@@ -12,36 +26,63 @@ Build polymer models from a list of molecular structures, run molecular dynamics
 
 ### What a polymer run includes
 
-For a quick test, build and pack one polymer, minimize its energy and run 100 ps at 400 K. The standard workflow already includes this check. For each system that passes, it starts a 33 ns simulation from the minimized structure and samples at 600, 800, 900 and 1000 K for 1 ns each.
+For models alone, stop at the minimized structure and topology. For a stability screen, add 100 ps at 400 K. The standard workflow already includes this check. For each system that passes, it starts a 33 ns simulation from the minimized structure and samples at 600, 800, 900 and 1000 K for 1 ns each.
 
 The standard output includes density, radius of gyration, fractional free volume, the radial distribution function, the static structure factor and the self-intermediate scattering function at q = 8 nm⁻¹. Use the saved trajectories for additional measurements such as mean-square displacement, orientational relaxation and scattering at multiple length scales.
 
 ## Installation
 
-Download any of the standalone packages or copy the corresponding directory under `skills/`.
+### Working inside this repository
 
-- [ChemFAST environment setup](chemfast-setup-v1.0.0.zip)
-- [ChemFAST polymer MD](chemfast-polymer-md-v1.0.0.zip)
-- [ChemFAST polyimide PreSQ](chemfast-pi-presq-v1.0.0.zip)
+A clone includes four small project discovery files in [`.agents/skills/`](.agents/skills/). They point to the actual instructions and scripts in `skills/`. Keep both directories together. Do not copy the discovery files alone. Open the folder containing this README so the client sees the project entries.
 
-For a project installation, extract the selected folder into `.agents/skills/` under the project root. Check that `SKILL.md` sits directly inside the named folder. For example, the polymer skill should have this layout.
+- **OpenCode** supports [project skill discovery](https://opencode.ai/docs/skills/) under `.agents/skills/`. Ask it to load `chemfast` by name. The exact ID is lowercase. Client versions and permissions can affect discovery.
+- **Codex** users can select `$chemfast` from the skill picker or invoke a specialist by its full name.
+- **Other projects** can use the ZIP packages below. For a Claude Code project, extract the named skill directories into `.claude/skills/`.
 
-```text
-.agents/skills/chemfast-polymer-md/
-├── SKILL.md
-├── agents/
-├── assets/
-├── references/
-└── scripts/
+If discovery fails, check that the host allows project skills, that the hidden directory was downloaded, and that the chosen client is open in the correct project. Start a fresh session after changing installation. As a fallback, ask the agent to read `skills/chemfast/SKILL.md` directly. Reading a file manually does not register a skill.
+
+### Installing in a different project
+
+Download the [complete ChemFAST suite](chemfast-v1.0.0.zip) and extract its **four sibling folders** into the target project's `.agents/skills/` directory. Alternatively, install only the specialist you need.
+
+- [Environment setup](chemfast-setup-v1.0.0.zip)
+- [Polymer modeling and MD](chemfast-polymer-md-v1.0.0.zip)
+- [Polyimide PreSQ](chemfast-pi-presq-v1.0.0.zip)
+
+For a fresh installation, run this command from your target project with the suite ZIP in the current directory. If you already have ChemFAST skill folders there, review them before replacing any local changes.
+
+```bash
+python -m zipfile -e chemfast-v1.0.0.zip .agents/skills
 ```
 
-The English and Chinese editions use the same skill names. Install one language per skill in a given project. If you already have a working environment, you can install a simulation skill alone and follow its manual environment guide. Otherwise, use `$chemfast-setup` first. The packages contain workflow scripts and instructions. Each execution host needs the required software, force-field data, CUDA support and any necessary SSH access.
+An agent with file access can also install from a local clone. For example:
+
+> Install the four skill directories from the ChemFAST-skill checkout's skills/ folder into this project's .agents/skills/. Preserve existing customizations, verify the installed files and stop before configuring a machine.
+
+```text
+.agents/skills/
+├── chemfast/SKILL.md
+├── chemfast-setup/SKILL.md
+├── chemfast-polymer-md/SKILL.md
+└── chemfast-pi-presq/SKILL.md
+```
+
+Keep scripts, assets and references inside their respective folders. Choose one language per skill. A client with terminal access can operate on local or assigned SSH hosts. Each execution host needs the relevant software, force-field data, CUDA support and permissions.
+
+### Planning and progress
+
+The polymer planner saves the requested stopping point with each assignment. It reports the aggregate simulated time and disk budget. Supply a representative wall time per system for a runtime estimate. **Batch launch now requires `nodes.py local ASSIGNMENT --run`.** A bare `local` command does not launch anything. `--check` and `--status` are separate actions. See the [batch commands](skills/chemfast-polymer-md/SKILL.md#4-run-a-batch) before updating existing launch scripts.
+
+Use the read-only status command to review the latest attempts across assignments. Reported stages are snapshots. Verify that processes are still active before relying on time estimates. For completed standard analyses, request a six-panel property figure, a combined CSV and a coverage summary.
 
 ## Example requests
 
-> Use $chemfast-setup to inspect my existing SSH host gpu-a. Check the ChemFAST and PyGAMD environments, CPU allocation and disk budget. Use only GPU 1 and stop before submitting jobs.
+> Use $chemfast-setup to inspect my existing SSH host gpu-a. Report visible tools, Python packages, CPU limits and disk space. Stop after the read-only inventory.
 
 > Use $chemfast-polymer-md to validate the examples and plan assignments using nodes.json. Do not start simulations.
+
+> Use chemfast to build the polymers in polymers.csv. Stop after energy minimization and give me the structures and topology files.
 
 > Use $chemfast-polymer-md to test the polyethylene example on my new node. Stop after 100 ps at 400 K and report the structure checks and screening result.
 
@@ -49,8 +90,10 @@ The English and Chinese editions use the same skill names. Install one language 
 
 > Use $chemfast-pi-presq to check my monomers and prepare the polyimide configurations. Explain the reactive sites and how each system's scattering peak will be selected.
 
+> Use chemfast to check the latest results in assignments/node-a and assignments/node-b. Report completed, failed and pending cases. Plot the six standard properties for completed systems.
+
 ## Verification
 
-Run `python tests/check_workflows.py` from the repository root with the test dependencies of both workflows available in one Python environment. The offline tests use simulated command responses for MD stages and synthetic data for trajectory analysis and fitting. Validate GPU execution on the intended Linux host separately.
+Run `python tests/check_entrypoints.py` and `python tests/check_workflows.py` from the repository root with the test dependencies of both workflows available in one Python environment. The offline tests use simulated command responses for MD stages and synthetic data for trajectory analysis and fitting. Validate GPU execution on the intended Linux host separately.
 
 Keep node settings and environment files in a private working directory. Distinguish a successful build, a completed simulation, usable data and physical equilibration when reporting results. Review upstream licenses before redistributing third-party resources.

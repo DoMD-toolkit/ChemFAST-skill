@@ -1,0 +1,4 @@
+interface:
+  display_name: "ChemFAST"
+  short_description: "Check a host, build polymer models or analyze simulations"
+  default_prompt: "Use $chemfast to explain which polymer workflows are available and what input each needs. Do not launch a job."
